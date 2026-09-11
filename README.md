@@ -2,9 +2,9 @@
 
 这是一个 **iOS 原生 Swift 工程 + Linux 接收服务的开发版本**。手机采集后置摄像头视频，约每 2 秒上传一个 H.264 MP4 小片段；Linux 按设置合并成较长的 MP4 文件。可以控制实际曝光补偿、镜头对焦、帧率和定时录停。
 
-**交付状态：Linux 接收端已通过真实视频和协议测试；iOS 源码未在 Xcode 编译、签名或真机运行。压缩包不是可直接安装的 IPA。需要在 Mac 上打开工程、编译并在手机上验证。**
+**编译与测试：** 仓库包含 macOS/Xcode 自动构建、11 个 iOS 单元测试、2 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
 
-**新增：** 已加入 macOS/Xcode 云端构建配置、11 个 iOS 单元测试和 2 个模拟器 UI 测试，执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。这些 iOS 测试仍待连接 macOS 构建机后运行。
+**安装状态：** 尚未签名或在真实 iPhone 上运行。源码和测试报告不是可直接安装的 IPA；安装到手机需在 Xcode 中配置你的签名，并完成真机验证。
 
 你提到的“iPhone 7s”不是苹果正式型号名称，本工程按 **iPhone 7 / 7 Plus、iOS 15** 设计；同样可在满足 API 和相机能力要求的较新 iPhone 上编译运行。请先在“设置 → 通用 → 关于本机”确认型号与系统。苹果的 [iOS 15.8.7 说明](https://support.apple.com/en-us/126632)明确列出了 iPhone 7 系列。
 
@@ -12,9 +12,9 @@
 
 已创建 **[SentinelStream（Base44 编辑器）](https://app.base44.com/apps/6a9fac3c53416a95dda8d088/editor/preview)**，原始需求已提交给 Base44 构建器。
 
-当前套餐返回 `PREMIUM_REQUIRED`，不允许外部编码工具读取和调试该项目源码，因此本次未验证其页面、录像或上传实现，也未把本压缩包接入生成页面。Base44 项目的后续调整可在编辑器中进行。
+Base44 项目尚未验证页面、录像或上传实现，也未接入本仓库的原生工程。其后续调整可在编辑器中进行。
 
-**本压缩包中的原生手机端和 Linux 服务是一套独立配套实现，不依赖 Base44 后端，录像数据不会上传到 Base44。** Base44 的手机使用/应用商店封装能力参见[官方说明](https://docs.base44.com/Building-your-app/Mobile-experience)；网页或网页封装本身不能保证提供这里需要的硬件控制能力。
+**本仓库中的原生手机端和 Linux 服务是一套独立配套实现，不依赖 Base44 后端，录像数据不会上传到 Base44。** Base44 的手机使用/应用商店封装能力参见[官方说明](https://docs.base44.com/Building-your-app/Mobile-experience)；网页或网页封装本身不能保证提供这里需要的硬件控制能力。
 
 ## 已实现的功能与边界
 
@@ -40,10 +40,10 @@
 
 ## 1. 在 Linux 启动接收服务
 
-先把压缩包解压到 Linux，进入 `LANCam/linux`。下面的 `/mnt/video-disk/lancam` 是占位示例，请换成**实际的 2TB 磁盘挂载路径下的专用目录**，不要照抄成系统盘路径。
+先将仓库克隆或下载到 Linux，在仓库根目录进入 `linux`。下面的 `/mnt/video-disk/lancam` 是占位示例，请换成**实际的 2TB 磁盘挂载路径下的专用目录**，不要照抄成系统盘路径。
 
 ```bash
-cd LANCam/linux
+cd linux
 python3 setup.py /mnt/video-disk/lancam
 ```
 
@@ -73,7 +73,7 @@ python3 run.py
 ## 2. 在 iPhone 安装原生 App
 
 1. 准备一台 Mac，安装支持 iOS 15 真机开发的 Xcode，并在 Xcode 中添加你的 Apple 账号。
-2. 在 Mac 解压，双击 `ios/LANCam.xcodeproj`。
+2. 在 Mac 克隆或下载本仓库，双击 `ios/LANCam.xcodeproj`。
 3. 选择 `LANCam` target → `Signing & Capabilities`，勾选自动签名，在 `Team` 中选择你的账号。
 4. 把 Bundle Identifier 从 `com.example.LANCam` 改成你的唯一标识，例如 `com.yourname.LANCam`。
 5. 用 USB 连接 iPhone，在手机上信任此 Mac，在 Xcode 顶部选择这台手机，点击 Run。
@@ -145,7 +145,7 @@ DELETE_OLDEST=false
 
 ## 测试记录
 
-本次在 Linux 环境执行了 `python3 -m unittest -v`，9 项通过：
+GitHub Actions 的 Linux 任务执行 `python3 -m unittest discover -s linux -v`，9 项通过：
 
 - HTTP 鉴权与请求路由、越界路径拒绝。
 - 真实 H.264 上传、两个 1 秒片段合并后为 2 秒、20 帧的 MP4。
@@ -157,7 +157,7 @@ DELETE_OLDEST=false
 - 显式开启覆盖后才回收最旧完成文件。
 - 合并失败保留源分片。
 
-已检查工程引用、Info.plist 和 scheme 的结构。**未运行 iOS 编译、签名、真机拍摄，也未进行 2TB 容量、长时间运行或 Docker 实机部署测试。**
+macOS 构建与模拟器测试记录见 [VALIDATION.json](VALIDATION.json)。**未进行签名安装、真机拍摄、2TB 容量、长时间运行或 Docker 实机部署测试。**
 
 ## 协议与实现文件
 

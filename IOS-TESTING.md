@@ -16,7 +16,7 @@
 
 ## 方案 A：GitHub Actions 云端执行
 
-当前配置使用 GitHub 官方 `macos-15-intel` 构建机、预装的 Xcode 16.4 和 iOS 18.5 模拟器。每次测试创建新的模拟器，结束时只删除本次创建的设备，不会清理其他模拟器。[GitHub 构建机说明](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)、[镜像软件清单](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md)。
+当前配置使用 GitHub 官方 `macos-15` Apple Silicon 构建机、预装的 Xcode 16.4 和 iOS 18.5 模拟器。每次测试创建新的模拟器，结束时只清理本次创建的设备。[GitHub 构建机说明](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)、[镜像软件清单](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md)。
 
 1. 打开仓库的开发 PR，进入 **Checks** 查看自动启动的 `iOS sandbox`。
 2. PR 新建、重新打开或更新代码时，会启动编译和测试。
@@ -28,7 +28,7 @@
 
 ## 方案 B：在你自己的 Mac 上执行
 
-安装完整 Xcode 和 iOS Simulator runtime 后，进入解压出的 `LANCam` 目录：
+安装完整 Xcode 和 iOS Simulator runtime 后，进入本仓库根目录：
 
 ```bash
 python3 scripts/run_ios_sandbox.py
@@ -51,12 +51,15 @@ python3 scripts/run_ios_sandbox.py
 
 不会自动下载庞大的 Xcode/runtime；缺少环境时会明确失败。全部日志和结果在 `build/reports/`。
 
+首次模拟器启动默认等待最多 420 秒，可用 `IOS_SIMULATOR_BOOT_TIMEOUT` 调整。启动超时会打印并保留已有输出；报告导出和清理失败写入 `cleanup-warnings.log`，不会覆盖原始失败原因，也不会跳过后续删除尝试。状态 JSON 中的 `phase` 区分模拟器启动与 `xcodebuild test` 阶段。
+
 ## 自动化测试的隔离方式
 
 - 缓存测试使用每个用例独立的临时目录，不操作真实录像缓存。
 - 上传测试使用注入的 `URLSession` 和 `URLProtocol` 模拟成功、断网、无效确认和满盘响应，不访问你的 Linux 主机。
 - UI 测试在全新模拟器上启动真实 App，检查页面与无令牌时的拦截；不会用假摄像头画面冒充录像测试。
-- GitHub 构建不会签名发布，不生成可直接安装到手机的 IPA。
+- iPhone 构建禁用签名；模拟器使用本地临时签名，不需要 Apple 账号或证书，也不生成可直接安装到手机的 IPA。
+- 两个 Python 回归测试验证超时日志保留，以及清理超时不会遮蔽原始错误；它们在 Linux 任务中执行。
 
 本次还修正了 HTTP 地址检查：带多余分段或非数字分段的主机名不再因数字提取而被误识别为私网 IPv4，并增加端口范围检查。新增用例覆盖这类输入。
 

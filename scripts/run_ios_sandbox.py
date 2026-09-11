@@ -18,12 +18,27 @@ PROJECT = ROOT / "ios" / "LANCam.xcodeproj"
 def run(command, log_name, timeout=900):
     print("Running:", " ".join(str(v) for v in command), flush=True)
     log = REPORTS / log_name
-    with log.open("w") as stream:
-        result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
-    # Full output is preserved; print a bounded tail to the Actions console.
-    print(log.read_text(errors="replace")[-20000:], flush=True)
+    try:
+        with log.open("w") as stream:
+            result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"Timed out after {timeout}s; see {log_name}") from error
+    finally:
+        # Timeouts must retain their partial output too.
+        print(log.read_text(errors="replace")[-20000:], flush=True)
     if result.returncode:
         raise RuntimeError(f"Exit {result.returncode}; see {log_name}")
+
+
+def best_effort(command, log_name, timeout=30):
+    """Diagnostics/cleanup never replace the original build or test failure."""
+    try:
+        run(command, log_name, timeout)
+    except (OSError, RuntimeError) as error:
+        warning = f"{log_name}: {error}"
+        print("Cleanup/report warning:", warning, flush=True)
+        with (REPORTS / "cleanup-warnings.log").open("a") as stream:
+            stream.write(warning + "\n")
 
 
 def query(*command):
@@ -55,30 +70,33 @@ def build():
          "CODE_SIGNING_ALLOWED=NO", "build"], "device-build.log")
 
 
-def test():
+def test(status):
+    status["phase"] = "simulator_creation"
     identity, version = create_simulator()
     print(f"Created disposable Simulator {identity}, iOS {version}", flush=True)
     (REPORTS / "simulator.json").write_text(json.dumps({"udid": identity, "runtime": version,
                                                        "device": "iPhone SE (3rd generation)"}, indent=2))
     results = REPORTS / ("ios-tests-" + time.strftime("%Y%m%d-%H%M%S") + ".xcresult")
     try:
+        status["phase"] = "simulator_boot"
         run(["xcrun", "simctl", "boot", identity], "simulator-boot.log", timeout=60)
-        run(["xcrun", "simctl", "bootstatus", identity, "-b"], "simulator-ready.log", timeout=180)
+        run(["xcrun", "simctl", "bootstatus", identity, "-b"], "simulator-ready.log",
+            timeout=int(os.environ.get("IOS_SIMULATOR_BOOT_TIMEOUT", "420")))
+        status["phase"] = "xcodebuild_test"
         run(["xcodebuild", "-project", str(PROJECT), "-scheme", "LANCam", "-configuration", "Debug",
              "-destination", "platform=iOS Simulator,id=" + identity,
              "-derivedDataPath", str(ROOT / "build" / "simulator"),
              "-resultBundlePath", str(results), "-parallel-testing-enabled", "NO",
              "-maximum-concurrent-test-simulator-destinations", "1",
-             "CODE_SIGNING_ALLOWED=NO", "test"], "ios-tests.log")
+             "test"], "ios-tests.log")
+        status["phase"] = "tests_complete"
     finally:
         if results.exists():
-            with (REPORTS / "xctest-summary.json").open("w") as stream:
-                subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(results)],
-                               stdout=stream, stderr=subprocess.DEVNULL, timeout=60, check=False)
+            best_effort(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(results)],
+                        "xctest-summary.json", timeout=60)
         # Cleanup is scoped to the one simulator created above.
         for action in ("shutdown", "delete"):
-            subprocess.run(["xcrun", "simctl", action, identity], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=60, check=False)
+            best_effort(["xcrun", "simctl", action, identity], "simulator-" + action + ".log")
 
 
 def main():
@@ -100,7 +118,7 @@ def main():
         if args.stage in ("all", "build"):
             build()
         if args.stage in ("all", "test"):
-            test()
+            test(status)
         status["status"] = "passed"
     except Exception as error:
         if status["status"] != "environment_unavailable":
