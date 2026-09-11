@@ -1,45 +1,77 @@
 {
+  "recorded_at_utc": "2026-09-11T03:51:43.930012+00:00",
+  "tested_commit": "fe1c2222abe9433d37d999b2fbac000ba37ce7df",
   "configuration_checks": "passed",
-  "linux_receiver_tests": {
-    "status": "passed",
-    "tests": 9,
-    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656"
-  },
   "ios_device_build": {
     "status": "passed",
-    "commit": "d8668b41ff9c332601bcbb967f5ccd3fec4821f2",
-    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
+    "architecture": "arm64",
     "deployment_target": "15.0",
-    "signed": false
+    "signed": false,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858"
   },
   "ios_unit_tests": {
     "status": "passed",
     "tests": 11,
-    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
-    "commit": "d8668b41ff9c332601bcbb967f5ccd3fec4821f2"
+    "failures": 0,
+    "skipped": 0,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858"
   },
   "ios_ui_tests": {
-    "status": "failed",
+    "status": "passed",
     "tests": 2,
-    "passed": 1,
-    "failed": 1,
-    "failure": "Manual focus slider was not found after the test tapped the labelled switch row",
-    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
-    "commit": "d8668b41ff9c332601bcbb967f5ccd3fec4821f2"
+    "failures": 0,
+    "skipped": 0,
+    "screenshots_in_xcresult": true,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858"
+  },
+  "linux_receiver_tests": {
+    "status": "passed",
+    "tests": 9,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858"
+  },
+  "sandbox_script_regressions": {
+    "status": "passed",
+    "tests": 2,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858"
   },
   "github_actions": {
-    "status": "ui_interaction_fix_configured",
+    "status": "passed",
+    "run_id": 34559653858,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858",
     "runner": "macos-15",
     "architecture": "arm64",
     "xcode": "16.4",
     "simulator_ios": "18.5",
-    "previous_run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
-    "previous_failure": "Simulator now boots, all 11 unit tests pass; manual focus UI interaction requires state verification and controlled scrolling"
+    "simulator_device": "iPhone SE (3rd generation)",
+    "artifacts": [
+      {
+        "name": "ios-build-and-tests",
+        "id": 10183938187,
+        "expires_at": "2026-09-18T03:50:12Z"
+      },
+      {
+        "name": "linux-tests",
+        "id": 10183852796,
+        "expires_at": "2026-09-18T03:46:06Z"
+      }
+    ]
   },
+  "previous_runs": [
+    {
+      "run_id": 34558061429,
+      "result": "simulator_boot_timeout_before_xctest",
+      "fixed": "Preserve timeout logs and original error, attempt both cleanup steps, use Apple Silicon runner"
+    },
+    {
+      "run_id": 34558937656,
+      "result": "11_unit_and_1_ui_passed_1_ui_failed",
+      "fixed": "Tap trailing focus switch, verify off state, then scroll incrementally to the lens slider"
+    }
+  ],
   "iphone_hardware_test": "not_run",
-  "sandbox_script_regressions": {
-    "status": "passed",
-    "tests": 2,
-    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656"
-  }
+  "signed_device_install": "not_run",
+  "ios_15_device_runtime_test": "not_run",
+  "linux_user_host_deployment": "not_run",
+  "long_running_recording_test": "not_run",
+  "documentation_note": "The following documentation-only commit records this completed run. Application, tests, and workflow match tested_commit."
 }

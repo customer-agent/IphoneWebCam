@@ -2,6 +2,24 @@
 
 工程包含 macOS/Xcode 构建脚本、11 个 iOS 单元测试、2 个 UI 测试及 GitHub Actions 配置。测试仓库为 [customer-agent/IphoneWebCam](https://github.com/customer-agent/IphoneWebCam)，测试分支为 `codex/ios-sandbox`。实际执行状态以 PR 的 Actions 检查及 `VALIDATION.json` 为准。
 
+## 已完成的云端验证
+
+2026-09-11 的 [运行 #3](https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858) 已通过，验证提交为 `fe1c2222abe9433d37d999b2fbac000ba37ce7df`。
+
+| 检查 | 结果 |
+|---|---|
+| iPhone arm64 编译，最低 iOS 15，无签名 | 通过 |
+| iOS 单元测试 | 11 / 11 通过 |
+| iPhone SE 小屏 UI 测试 | 2 / 2 通过，截图已保存到 XCTest 结果 |
+| Linux 真实视频与协议测试 | 9 / 9 通过 |
+| 沙盒脚本失败处理回归测试 | 2 / 2 通过 |
+
+XCTest 汇总为 13 项通过、0 项失败、0 项跳过。运行页面提供 `ios-build-and-tests` 和 `linux-tests` 两份 artifacts，保留 7 天。测试使用 iOS 18.5 模拟器，没有进行手机签名安装或真实摄像头测试。
+
+首次运行在 Intel 构建机的模拟器启动阶段超时，尚未执行 XCTest。随后改用 Apple Silicon，并修复超时输出遗漏、清理错误覆盖原始错误的问题。第二轮 11 项单元测试全部通过，手动对焦 UI 测试未找到滑块；测试现改为点击开关实际控件、等待关闭状态、再小幅滚动定位滑块，第三轮已全部通过。
+
+结果记录提交仅修改文档和 `VALIDATION.json`，不会重复启动构建；后续代码更新仍由 PR 工作流自动验证。
+
 ## 能验证什么
 
 | 阶段 | 环境 | 验证内容 |

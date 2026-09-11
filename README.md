@@ -4,6 +4,8 @@
 
 **编译与测试：** 仓库包含 macOS/Xcode 自动构建、11 个 iOS 单元测试、2 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
 
+**2026-09-11 实测结果：** iPhone 目标编译成功；11 个 iOS 单元测试、2 个 UI 测试、9 个 Linux 接收端测试及 2 个沙盒脚本回归测试全部通过。iOS 共 13 项、0 失败、0 跳过。[查看通过的运行 #3](https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858)；被验证的提交为 `fe1c2222abe9433d37d999b2fbac000ba37ce7df`，后续结果记录提交仅修改文档。
+
 **安装状态：** 尚未签名或在真实 iPhone 上运行。源码和测试报告不是可直接安装的 IPA；安装到手机需在 Xcode 中配置你的签名，并完成真机验证。
 
 当前源码在 [开发分支 `codex/ios-sandbox`](https://github.com/customer-agent/IphoneWebCam/tree/codex/ios-sandbox)，由 [PR #1](https://github.com/customer-agent/IphoneWebCam/pull/1) 提供审阅。PR 合并前，请选择该分支下载，或执行：
