@@ -1,0 +1,26 @@
+{
+  "configuration_checks": "passed",
+  "linux_receiver_tests": {
+    "status": "passed",
+    "tests": 9
+  },
+  "ios_device_build": {
+    "status": "not_run",
+    "reason": "Current host is Linux; no connected macOS/Xcode executor"
+  },
+  "ios_unit_tests": {
+    "status": "not_run",
+    "test_methods": 11
+  },
+  "ios_ui_tests": {
+    "status": "not_run",
+    "test_methods": 2
+  },
+  "github_actions": {
+    "status": "configured_not_submitted",
+    "runner": "macos-15-intel",
+    "xcode": "16.4",
+    "simulator_ios": "18.5"
+  },
+  "iphone_hardware_test": "not_run"
+}

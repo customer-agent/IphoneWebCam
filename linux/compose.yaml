@@ -1,0 +1,22 @@
+services:
+  receiver:
+    build: .
+    restart: unless-stopped
+    init: true
+    user: "${RUN_UID:-1000}:${RUN_GID:-1000}"
+    ports:
+      - "8080:8080"
+    environment:
+      CAMERA_TOKEN: "${CAMERA_TOKEN:?Run setup.py first}"
+      MAX_STORAGE_GB: "${MAX_STORAGE_GB:-1600}"
+      MIN_FREE_GB: "${MIN_FREE_GB:-50}"
+      DELETE_OLDEST: "${DELETE_OLDEST:-false}"
+    volumes:
+      - "${RECORDING_DIR:?Set your actual storage path}:/data"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

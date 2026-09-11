@@ -1,0 +1,66 @@
+name: iOS sandbox
+
+"on":
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ios-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: Xcode build and Simulator tests
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      IOS_SIMULATOR_VERSION: "18.5"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build iPhone binary without signing
+        run: python3 scripts/run_ios_sandbox.py --stage build
+      - name: Run isolated iOS unit and UI tests
+        run: python3 scripts/run_ios_sandbox.py --stage test
+      - name: Preserve build logs, screenshots and XCTest results
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ios-build-and-tests
+          path: build/reports/
+          retention-days: 7
+          if-no-files-found: warn
+
+  receiver:
+    name: Linux receiver tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Test actual video ingestion and MP4 merging
+        run: |
+          mkdir -p build/reports
+          python3 -m unittest discover -s linux -v 2>&1 | tee build/reports/linux-tests.log
+      - name: Preserve receiver test log
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: linux-tests
+          path: build/reports/linux-tests.log
+          retention-days: 7
