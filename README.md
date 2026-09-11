@@ -6,6 +6,13 @@
 
 **安装状态：** 尚未签名或在真实 iPhone 上运行。源码和测试报告不是可直接安装的 IPA；安装到手机需在 Xcode 中配置你的签名，并完成真机验证。
 
+当前源码在 [开发分支 `codex/ios-sandbox`](https://github.com/customer-agent/IphoneWebCam/tree/codex/ios-sandbox)，由 [PR #1](https://github.com/customer-agent/IphoneWebCam/pull/1) 提供审阅。PR 合并前，请选择该分支下载，或执行：
+
+```bash
+git clone --branch codex/ios-sandbox https://github.com/customer-agent/IphoneWebCam.git
+cd IphoneWebCam
+```
+
 你提到的“iPhone 7s”不是苹果正式型号名称，本工程按 **iPhone 7 / 7 Plus、iOS 15** 设计；同样可在满足 API 和相机能力要求的较新 iPhone 上编译运行。请先在“设置 → 通用 → 关于本机”确认型号与系统。苹果的 [iOS 15.8.7 说明](https://support.apple.com/en-us/126632)明确列出了 iPhone 7 系列。
 
 ## Base44 项目

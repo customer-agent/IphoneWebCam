@@ -2,37 +2,44 @@
   "configuration_checks": "passed",
   "linux_receiver_tests": {
     "status": "passed",
-    "tests": 9
+    "tests": 9,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656"
   },
   "ios_device_build": {
     "status": "passed",
-    "commit": "16b842fe211427fd6d7349e4d6b5bb2a4ba04ecf",
-    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558061429",
+    "commit": "d8668b41ff9c332601bcbb967f5ccd3fec4821f2",
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
     "deployment_target": "15.0",
     "signed": false
   },
   "ios_unit_tests": {
-    "status": "not_run",
-    "test_methods": 11,
-    "reason": "First run did not reach XCTest: simulator boot timed out"
+    "status": "passed",
+    "tests": 11,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
+    "commit": "d8668b41ff9c332601bcbb967f5ccd3fec4821f2"
   },
   "ios_ui_tests": {
-    "status": "not_run",
-    "test_methods": 2,
-    "reason": "First run did not reach XCTest: simulator boot timed out"
+    "status": "failed",
+    "tests": 2,
+    "passed": 1,
+    "failed": 1,
+    "failure": "Manual focus slider was not found after the test tapped the labelled switch row",
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
+    "commit": "d8668b41ff9c332601bcbb967f5ccd3fec4821f2"
   },
   "github_actions": {
-    "status": "retry_configured",
+    "status": "ui_interaction_fix_configured",
     "runner": "macos-15",
     "architecture": "arm64",
     "xcode": "16.4",
     "simulator_ios": "18.5",
-    "previous_run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558061429",
-    "previous_failure": "Simulator boot timed out; shutdown timeout masked the original error. Fixed error preservation and cleanup, and switched to Apple Silicon."
+    "previous_run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656",
+    "previous_failure": "Simulator now boots, all 11 unit tests pass; manual focus UI interaction requires state verification and controlled scrolling"
   },
   "iphone_hardware_test": "not_run",
   "sandbox_script_regressions": {
-    "status": "passed_locally",
-    "tests": 2
+    "status": "passed",
+    "tests": 2,
+    "run_url": "https://github.com/customer-agent/IphoneWebCam/actions/runs/34558937656"
   }
 }
