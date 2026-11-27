@@ -101,3 +101,13 @@ python3 scripts/run_ios_sandbox.py
 `UILaunchScreen` 字典在旧系统不可用，因此使用 `LaunchScreen.storyboard`。在没有 iOS 平台组件的 Xcode 中，编译 storyboard 也可能提示 `iOS Platform Not Installed`，需安装 Mac 上的开发组件；这不会更新 iPhone 系统。
 
 CI 的 `LANCam-unsigned.zip` 包含完整未签名 arm64 App，可用于本机签名，不包含个人证书、描述文件或接收端令牌。模拟器测试仍不能替代 iOS 13.6 真机验收。
+
+
+在账号、设备支持及 Mac 开发组件准备好后，可用统一脚本签名、校验描述文件中的 UDID/有效期、再安装：
+
+```bash
+export PATH="/opt/homebrew/bin:$PATH"
+python3 scripts/deploy_ios_device.py --team YOUR_TEAM_ID --bundle-id com.yourname.LANCam --udid YOUR_PHONE_UDID
+```
+
+加 `--build-only` 只生成并校验签名包。对旧系统，可用 `--developer-image /绝对路径/DeveloperDiskImage.dmg` 指定匹配的 Apple 签名设备支持镜像；手机必须已解锁。脚本不会更新或恢复手机系统，不卸载已有 App，不保存 Apple 账号密码。安装后根据手机提示信任开发者，再验证相机与上传。
