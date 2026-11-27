@@ -15,7 +15,7 @@ git clone --branch codex/ios-sandbox https://github.com/customer-agent/IphoneWeb
 cd IphoneWebCam
 ```
 
-你提到的“iPhone 7s”不是苹果正式型号名称，本工程按 **iPhone 7 / 7 Plus、iOS 15** 设计；同样可在满足 API 和相机能力要求的较新 iPhone 上编译运行。请先在“设置 → 通用 → 关于本机”确认型号与系统。苹果的 [iOS 15.8.7 说明](https://support.apple.com/en-us/126632)明确列出了 iPhone 7 系列。
+你提到的“iPhone 7s”不是苹果正式型号名称，本工程已增加 **iPhone 7 / 7 Plus、iOS 13.6 及以上** 的兼容实现（真机验收状态见下文）；同样可在满足 API 和相机能力要求的较新 iPhone 上编译运行。请先在“设置 → 通用 → 关于本机”确认型号与系统。苹果的 [iOS 15.8.7 说明](https://support.apple.com/en-us/126632)明确列出了 iPhone 7 系列。
 
 ## Base44 项目
 
@@ -46,6 +46,15 @@ Base44 项目尚未验证页面、录像或上传实现，也未接入本仓库�
 | 后台/锁屏 | 会停止录像，回到前台后手动重新开始；不承诺后台录像 |
 
 手机在录像和定时休息期间保持常亮，休息时相机会关闭但补传继续。系统中断、来电等可能导致停录。系统温度到达 critical 时停止录像。应用被强杀/断电时，最后一个尚未封装完成的小片段可能丢失；再次打开会恢复已完成的本地片段。**不能据此保证全天候无丢帧或无人值守长期运行，需先做真机长时间验证。**
+
+## iOS 13.6 兼容适配（2026-11-28）
+
+- 采用 UIKit 应用生命周期，由 App delegate 持有相机、上传对象，避免旧 SwiftUI 的对象重复创建。
+- 界面、倒计时、后台停录使用 iOS 13 可用接口；使用启动 Storyboard 保持 iPhone 全屏尺寸。
+- 上传使用 URLSession completion 接口桥接 async，保留取消、确认后删除和断网重试语义。
+- Swift 并发兼容运行库随应用打包；最低部署版本为 13.6。
+- 已完成 Mac 上 11 项共享核心测试。iOS 13.6 签名安装和真实相机验收仍在进行，不能将编译通过视为真机通过。
+- CI 额外保留 `LANCam-unsigned.zip`，它必须在本机签名后才可安装，不能直接当作 IPA 使用。
 
 ## 1. 在 Linux 启动接收服务
 
@@ -81,7 +90,7 @@ python3 run.py
 
 ## 2. 在 iPhone 安装原生 App
 
-1. 准备一台 Mac，安装支持 iOS 15 真机开发的 Xcode，并在 Xcode 中添加你的 Apple 账号。
+1. 准备一台 Mac，安装 Xcode，并在 Xcode 中添加你的 Apple 账号。iOS 13.6 真机的设备支持与应用最低系统版本是两件事；新版 Xcode 可能缺少旧系统设备支持，详见 `IOS-TESTING.md`。
 2. 在 Mac 克隆或下载本仓库，双击 `ios/LANCam.xcodeproj`。
 3. 选择 `LANCam` target → `Signing & Capabilities`，勾选自动签名，在 `Team` 中选择你的账号。
 4. 把 Bundle Identifier 从 `com.example.LANCam` 改成你的唯一标识，例如 `com.yourname.LANCam`。

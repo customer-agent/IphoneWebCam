@@ -84,3 +84,20 @@ python3 scripts/run_ios_sandbox.py
 ## 结果如何判定
 
 `build/reports/*-status.json` 的 `passed` 只表示该阶段命令成功结束。`environment_unavailable` 表示根本没有执行 iOS 编译/测试；`failed` 表示环境准备、编译或测试失败。最终应查看实际的 Xcode 日志和 `.xcresult`，而不能仅凭工作流配置文件的存在认定 App 已测试通过。
+
+
+## iOS 13.6 真机与新版 Xcode
+
+应用最低部署版本已设为 iOS 13.6。不要因 Xcode 的设备支持错误而要求用户升级手机。
+
+需要分别验证：
+
+1. `xcodebuild` 对 arm64 / iOS 13.6 的编译与链接。
+2. 签名包含目标手机 UDID，且 Apple Development 证书在本机有效。
+3. 手机接受签名、启动应用，真实录像上传、补传、前后台行为。
+
+新版 Xcode 的 `Could not locate Developer Disk Image` 是设备调试支持问题，与源码最低版本不同。`ios-deploy` / `ideviceinstaller` 可以通过 USB 安装已签名的旧系统 App；安装工具不会免除 Apple 签名和设备注册。
+
+`UILaunchScreen` 字典在旧系统不可用，因此使用 `LaunchScreen.storyboard`。在没有 iOS 平台组件的 Xcode 中，编译 storyboard 也可能提示 `iOS Platform Not Installed`，需安装 Mac 上的开发组件；这不会更新 iPhone 系统。
+
+CI 的 `LANCam-unsigned.zip` 包含完整未签名 arm64 App，可用于本机签名，不包含个人证书、描述文件或接收端令牌。模拟器测试仍不能替代 iOS 13.6 真机验收。

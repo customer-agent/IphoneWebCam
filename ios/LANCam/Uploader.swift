@@ -74,13 +74,13 @@ final class Uploader: ObservableObject {
             request.setValue("video/mp4", forHTTPHeaderField: "Content-Type")
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             request.setValue(String(size), forHTTPHeaderField: "Content-Length")
-            result = try await session.upload(for: request, fromFile: file)
+            result = try await session.compatibleResponse(for: request, file: file)
         } else {
             if let json = json {
                 request.httpBody = try JSONSerialization.data(withJSONObject: json)
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             }
-            result = try await session.data(for: request)
+            result = try await session.compatibleResponse(for: request)
         }
         guard let response = result.1 as? HTTPURLResponse else { throw CameraFailure.message("接收端响应无效") }
         let value = (try? JSONSerialization.jsonObject(with: result.0)) as? [String: Any] ?? [:]
@@ -146,5 +146,52 @@ final class Uploader: ObservableObject {
             message = "Linux 正在合并 MP4"
         }
         return false
+    }
+}
+
+// URLSession's async convenience APIs require iOS 15. Bridge its original
+// completion APIs so the same acknowledgement/retry logic runs on iOS 13.
+private final class RequestCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionTask?
+    private var cancelled = false
+
+    func install(_ task: URLSessionTask) {
+        lock.lock()
+        self.task = task
+        let shouldCancel = cancelled
+        lock.unlock()
+        if shouldCancel { task.cancel() }
+    }
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let current = task
+        lock.unlock()
+        current?.cancel()
+    }
+}
+
+private extension URLSession {
+    func compatibleResponse(for request: URLRequest, file: URL? = nil) async throws -> (Data, URLResponse) {
+        let cancellation = RequestCancellation()
+        return try await withTaskCancellationHandler(operation: {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
+                let completion: @Sendable (Data?, URLResponse?, Error?) -> Void = { data, response, error in
+                    if let error = error { continuation.resume(throwing: error) }
+                    else if let response = response { continuation.resume(returning: (data ?? Data(), response)) }
+                    else { continuation.resume(throwing: URLError(.badServerResponse)) }
+                }
+                let task: URLSessionTask
+                if let file = file {
+                    task = self.uploadTask(with: request, fromFile: file, completionHandler: completion)
+                } else {
+                    task = self.dataTask(with: request, completionHandler: completion)
+                }
+                cancellation.install(task)
+                task.resume()
+            }
+        }, onCancel: { cancellation.cancel() })
     }
 }
