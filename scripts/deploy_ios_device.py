@@ -2,13 +2,27 @@
 """Sign, verify and USB-install LANCam without changing the phone's iOS version."""
 import argparse
 import datetime
+import json
 import plistlib
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def receiver_configuration(path):
+    value = json.loads(path.read_text())
+    if not isinstance(value, dict):
+        raise ValueError('Receiver configuration must be a JSON object.')
+    endpoint, token = value.get('server_url'), value.get('token')
+    if not isinstance(endpoint, str) or not endpoint.strip():
+        raise ValueError('Receiver configuration needs server_url.')
+    if not isinstance(token, str) or len(token.strip()) < 24:
+        raise ValueError('Receiver configuration needs a token of at least 24 characters.')
+    return {'server_url': endpoint.strip(), 'token': token.strip()}
 
 
 def main():
@@ -18,7 +32,11 @@ def main():
     parser.add_argument('--udid', required=True, help='Connected iPhone UDID')
     parser.add_argument('--developer-image', type=Path, help='Optional matching Apple-signed DeveloperDiskImage.dmg')
     parser.add_argument('--build-only', action='store_true', help='Verify signed app without installing')
+    parser.add_argument('--receiver-config', type=Path, help='Private JSON with server_url and token for one-time Debug app setup')
     args = parser.parse_args()
+    if args.receiver_config and args.build_only:
+        parser.error('--receiver-config requires installation; omit --build-only.')
+    connection = receiver_configuration(args.receiver_config) if args.receiver_config else None
     if sys.platform != 'darwin':
         parser.error('Run on the Mac connected to the iPhone.')
     if not args.build_only and not shutil.which('ios-deploy'):
@@ -60,12 +78,21 @@ def main():
     print('App: ' + str(app), flush=True)
     if not args.build_only:
         subprocess.run(['ios-deploy', '--id', args.udid, '--bundle', str(app), '--timeout', '20'], check=True, timeout=300)
+        if connection:
+            with tempfile.TemporaryDirectory(prefix='lancam-usb-config-') as directory:
+                payload = Path(directory) / 'LANCamTestConnection.json'
+                payload.write_text(json.dumps(connection))
+                payload.chmod(0o600)
+                subprocess.run(['ios-deploy', '--id', args.udid, '--bundle_id', args.bundle_id,
+                                '--upload', str(payload), '--to', '/Documents/LANCamTestConnection.json'],
+                               check=True, timeout=60)
+            print('One-time connection setup uploaded. The Debug app consumes and deletes it on launch.')
         print('Installed. Open the app on the phone; complete developer trust if iOS asks.')
 
 
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

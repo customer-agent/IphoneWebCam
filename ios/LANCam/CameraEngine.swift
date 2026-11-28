@@ -185,7 +185,7 @@ final class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSa
         if session.isRunning { session.stopRunning() }
         publish {
             self.isRunning = false
-            self.phase = "已停止录像 · 已完成片段继续补传"
+            self.phase = "已停止录像"
             self.deadline = nil
             if let reason = reason { self.lastError = reason }
             UIApplication.shared.isIdleTimerDisabled = false
