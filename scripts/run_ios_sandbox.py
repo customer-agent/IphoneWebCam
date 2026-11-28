@@ -59,9 +59,18 @@ def create_simulator():
     device = next((d for d in types if d["name"] == device_name), None)
     if device is None:
         raise RuntimeError(f"The requested simulator type is unavailable: {device_name}")
-    identity = query("xcrun", "simctl", "create", "LANCam-CI-" + uuid.uuid4().hex[:8],
-                     device["identifier"], matches[0]["identifier"]).strip()
-    return identity, requested
+    # A version can have both a general runtime and a device-specific runtime
+    # (for example iPhone Duo). Probe only matching installed runtimes instead
+    # of assuming the first runtime with this version supports every device.
+    failures = []
+    name = "LANCam-CI-" + uuid.uuid4().hex[:8]
+    for runtime in matches:
+        command = ["xcrun", "simctl", "create", name, device["identifier"], runtime["identifier"]]
+        result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=60)
+        if result.returncode == 0:
+            return result.stdout.strip(), requested
+        failures.append(runtime["identifier"] + ": " + result.stderr.strip())
+    raise RuntimeError("No compatible installed runtime for " + device_name + ": " + "; ".join(failures))
 
 
 def deployment_settings():

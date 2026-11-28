@@ -1,5 +1,7 @@
 import contextlib
 import io
+import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -10,6 +12,22 @@ import run_ios_sandbox as sandbox
 
 
 class SandboxFailureTests(unittest.TestCase):
+
+    def test_same_version_device_specific_runtime_does_not_block_standard_phone(self):
+        runtimes = {"runtimes": [
+            {"isAvailable": True, "version": "27.2", "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4"},
+            {"isAvailable": True, "version": "27.2", "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2"},
+        ]}
+        types = {"devicetypes": [{"name": "iPhone 17", "identifier": "phone17"}]}
+        results = [subprocess.CompletedProcess([], 147, stdout="", stderr="Incompatible device"),
+                   subprocess.CompletedProcess([], 0, stdout="owned-compatible-device\n", stderr="")]
+        with patch.dict(os.environ, {"IOS_SIMULATOR_VERSION": "27.2", "IOS_SIMULATOR_DEVICE": "iPhone 17"}), \
+             patch.object(sandbox, "query", side_effect=[json.dumps(runtimes), json.dumps(types)]), \
+             patch.object(sandbox.subprocess, "run", side_effect=results) as run:
+            self.assertEqual(sandbox.create_simulator(), ("owned-compatible-device", "27.2"))
+        self.assertEqual([call.args[0][-1] for call in run.call_args_list],
+                         [r["identifier"] for r in runtimes["runtimes"]])
+
     def test_timeout_preserves_partial_console_and_file_log(self):
         def timeout(command, **kwargs):
             kwargs["stdout"].write("Simulator is still booting\n")
