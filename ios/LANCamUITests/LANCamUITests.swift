@@ -5,9 +5,11 @@ final class LANCamUITests: XCTestCase {
 
     @MainActor
     private func openPage(_ name: String, id: String, in app: XCUIApplication) {
-        let tab = app.tabBars.buttons[name]
-        if tab.exists { tab.tap() }
-        XCTAssertTrue(app.tables[id].firstMatch.waitForExistence(timeout: 10))
+        // iOS 27.1+ presents Duo tabs in a vertical system toolbar.
+        // Query the accessible button without assuming a bottom TabBar container.
+        let tab = app.buttons[name].firstMatch
+        if tab.exists && tab.isHittable { tab.tap() }
+        XCTAssertTrue(app.tables[id].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     @MainActor
