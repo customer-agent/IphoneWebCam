@@ -27,7 +27,11 @@ Building with the iOS 26 SDK alone does not unlock the full Duo layout. Apple do
 
 ## Verification
 
-Local Xcode 26.0.1: simulator build and 11 unit tests passed; the 3 UI scenarios passed on the small-screen phone and in a dark regular-width iPad layout. The new UI was signed, installed and launched on the iOS 13.6 phone; an additional recording cycle is still awaiting device interaction. Previous recording/upload validation is recorded separately.
+Local Xcode 26.0.1: simulator build and 11 unit tests passed; the 3 UI scenarios passed on the small-screen phone and in a dark regular-width iPad layout. The new UIKit UI was signed, installed and launched on iPhone 7 / iOS 13.6. A fresh recording produced one 37.133333-second H.264 MP4 (1080 × 1920, 10,712,501 bytes); full FFmpeg decoding completed without errors, the receiver had no pending sessions, and the phone spool was empty. The operator confirmed recording completed and text/navigation remained clear after switching to Dark Mode. This new UI evidence is recorded in [NATIVE-UI-VALIDATION.json](NATIVE-UI-VALIDATION.json); earlier recording/recovery evidence remains in `VALIDATION.json`.
+
+CI runs the 11 unit and 3 UI tests on iOS 18.5 and iOS 27.2, plus 9 Linux receiver and 6 deployment/sandbox-script tests. See [PR #2 checks](https://github.com/customer-agent/IphoneWebCam/pull/2/checks) for actual results. The modern SDK builds have succeeded. The Duo screenshot shows native vertical system bars; navigation tests locate their accessible buttons without assuming a horizontal `TabBar` container. The simulator selector tries compatible runtimes when both the general and Duo-specific runtime share the same OS version.
+
+The current stable-toolchain CI exercises the simulator's default device posture and rotation; it does not drive hinge angle changes. Apple lists `XCUIHinge` automation as a new feature in Xcode 27.3 beta. Closed/partially-open/open transitions and camera continuity during those transitions still require targeted validation; a passing default-posture test is not full foldable-hardware acceptance.
 
 - Existing unit tests cover endpoint validation, spool recovery and acknowledgement-safe uploads.
 - UI tests cover missing-credential rejection, manual focus controls and retaining a chosen frame rate through navigation and rotation. These tests address both compact and regular-width presentations.
@@ -41,4 +45,5 @@ Local Xcode 26.0.1: simulator build and 11 unit tests passed; the 3 UI scenarios
 - [Supporting Dark Mode](https://developer.apple.com/documentation/uikit/supporting-dark-mode-in-your-interface)
 - [Preparing for iPhone Duo](https://developer.apple.com/iphone-duo/prepare/)
 - [Xcode SDK and system requirements](https://developer.apple.com/xcode/system-requirements)
+- [Xcode 27.3 beta release notes](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes)
 - [GitHub Xcode 27 runner image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)

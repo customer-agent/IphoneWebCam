@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-28",
+  "app_source_commit": "9c688c91e4bf744beba80e8191c048be33701461",
+  "note": "App source is unchanged by the later simulator-runner and navigation-test fixes. This record covers the new UIKit UI; VALIDATION.json covers the earlier release.",
+  "physical_device": {
+    "model": "iPhone 7",
+    "os": "iOS 13.6",
+    "os_upgraded": false,
+    "build": {
+      "xcode": "26.0.1",
+      "xcode_build": "17A400",
+      "sdk": "iphoneos26.0",
+      "minimum_os": "13.6"
+    },
+    "installed_and_launched": true,
+    "recording": {
+      "completed_files": 1,
+      "codec": "h264",
+      "width": 1080,
+      "height": 1920,
+      "duration_seconds": 37.133333,
+      "bytes": 10712501,
+      "sha256": "77938bce3c53f81679324e7d42b7dc257481d175653c43789a96c64a67ce4f08",
+      "full_decode_exit_code": 0,
+      "decode_errors": []
+    },
+    "receiver_pending_sessions": 0,
+    "phone_spool_entries": 0,
+    "operator_confirmation": {
+      "recording_completed": true,
+      "dark_mode_text_and_navigation_clear": true
+    }
+  },
+  "local_simulator": {
+    "xcode": "26.0.1",
+    "unit_tests_passed": 11,
+    "ui_scenarios_passed": 3,
+    "layouts": [
+      "small-screen iPhone SE",
+      "dark regular-width iPad"
+    ]
+  },
+  "modern_build": {
+    "xcode": "27.2",
+    "minimum_os": "15.0",
+    "unsigned_device_build_succeeded": true,
+    "installs_on_ios_13_6": false,
+    "checks_url": "https://github.com/customer-agent/IphoneWebCam/pull/2/checks"
+  },
+  "limits": [
+    "The iOS 13.6 lane is separately tested and outside Apple's current published Xcode deployment support matrix.",
+    "The modern CI checks default Duo posture and rotation, not hinge-angle transitions.",
+    "No physical Duo camera, multitasking camera continuity, production Linux host, or long-duration reliability validation.",
+    "Videos, credentials, device identifiers and signing materials are not included in the repository."
+  ]
+}
