@@ -8,10 +8,10 @@
 
 **安装与真机状态：** 已在 iPhone 7 / iOS 13.6 上完成签名安装、启动和实际录像上传，没有升级手机系统。接收端短暂离线时，手机保留片段，恢复后自动补传、合并并清空缓存。测试接收端运行在 Mac；正式 Linux 主机和长时间运行尚未验收。
 
-当前源码在 [开发分支 `codex/ios-sandbox`](https://github.com/customer-agent/IphoneWebCam/tree/codex/ios-sandbox)，由 [PR #1](https://github.com/customer-agent/IphoneWebCam/pull/1) 提供审阅。PR 合并前，请选择该分支下载，或执行：
+[主干 `main`](https://github.com/customer-agent/IphoneWebCam/tree/main) 保存已合入的代码；后续变更通过独立开发分支和 PR 管理。本轮真机验证记录见 [PR #1](https://github.com/customer-agent/IphoneWebCam/pull/1)。获取主干源码：
 
 ```bash
-git clone --branch codex/ios-sandbox https://github.com/customer-agent/IphoneWebCam.git
+git clone --branch main https://github.com/customer-agent/IphoneWebCam.git
 cd IphoneWebCam
 ```
 
