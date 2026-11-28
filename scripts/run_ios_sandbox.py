@@ -64,11 +64,18 @@ def create_simulator():
     return identity, requested
 
 
+def deployment_settings():
+    # SDK 27 rejects iOS 13 deployment targets. CI explicitly builds a modern
+    # artifact without changing the legacy target in the project itself.
+    target = os.environ.get("LANCAM_DEPLOYMENT_TARGET")
+    return ["IPHONEOS_DEPLOYMENT_TARGET=" + target] if target else []
+
+
 def build():
     run(["xcodebuild", "-project", str(PROJECT), "-scheme", "LANCam", "-configuration", "Release",
          "-sdk", "iphoneos", "-destination", "generic/platform=iOS",
          "-derivedDataPath", str(ROOT / "build" / "device"),
-         "CODE_SIGNING_ALLOWED=NO", "build"], "device-build.log")
+         "CODE_SIGNING_ALLOWED=NO"] + deployment_settings() + ["build"], "device-build.log")
 
 
 def test(status):
@@ -91,7 +98,7 @@ def test(status):
              "-derivedDataPath", str(ROOT / "build" / "simulator"),
              "-resultBundlePath", str(results), "-parallel-testing-enabled", "NO",
              "-maximum-concurrent-test-simulator-destinations", "1",
-             "test"], "ios-tests.log")
+             ] + deployment_settings() + ["test"], "ios-tests.log")
         status["phase"] = "tests_complete"
     finally:
         if results.exists():
@@ -117,6 +124,7 @@ def main():
             raise RuntimeError("This host is not macOS. Xcode compilation and iOS tests were NOT executed.")
         xcode = query("xcodebuild", "-version")
         status["xcode"] = xcode.strip()
+        status["deployment_target_override"] = os.environ.get("LANCAM_DEPLOYMENT_TARGET")
         (REPORTS / "xcode-version.txt").write_text(xcode)
         if args.stage in ("all", "build"):
             build()

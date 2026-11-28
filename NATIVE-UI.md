@@ -14,13 +14,20 @@ This branch replaces the SwiftUI form with UIKit controls. Capture, encoding, sp
 
 ## Build target is different from verified compatibility
 
-The minimum deployment target remains **13.6**, not 13.0. The previously merged version was tested on an iPhone 7 running iOS 13.6. Apple's current Xcode support matrix lists iOS 15+ deployment targets for Xcode 26/27; retaining 13.6 is a project-specific compatibility path that requires device testing, not an Apple-supported guarantee.
+The minimum deployment target remains **13.6**, not 13.0. The previously merged version was tested on an iPhone 7 running iOS 13.6. Apple's current support matrix lists iOS 15+ deployment targets for Xcode 26/27. Actual Xcode 27.2 CI rejects 13.6 as an error (modern workflow run 46128173346). A single Xcode 27 binary therefore cannot cover iOS 13.6. This repository uses the same source with two build lanes:
+
+- Legacy: project default 13.6; locally signed with Xcode 26.0.1 and installed/launched on iPhone 7 / iOS 13.6. This remains a separately tested compatibility path outside Apple's published support matrix.
+- Modern: Xcode 27.2, explicit `LANCAM_DEPLOYMENT_TARGET=15.0` in CI, with iOS 27.2 simulator validation. This artifact cannot install on iOS 13.6.
+
+The modern target override affects only that build command; the project's legacy deployment target and the phone OS remain unchanged.
 
 The connected Mac currently has Xcode 26.0.1 / iOS 26 SDK and macOS 15.6.1. Xcode 27 requires macOS 26.6 or later. The new `ios-modern.yml` workflow requests GitHub's `xcode-27` runner and Xcode 27.2, and tests iPhone 17/light plus iPhone Duo/dark. Actual workflow results, not this configuration alone, determine what has been verified.
 
 Building with the iOS 26 SDK alone does not unlock the full Duo layout. Apple documents that the iOS 27 SDK fills more of the inner display, and 27.1+ enables full display usage and adaptive vertical bars. System split containers provide the appropriate foundation; fold/unfold continuity, hinge reserved regions, camera behavior and on-device performance still need targeted validation.
 
 ## Verification
+
+Local Xcode 26.0.1: simulator build and 11 unit tests passed; the 3 UI scenarios passed on the small-screen phone and in a dark regular-width iPad layout. The new UI was signed, installed and launched on the iOS 13.6 phone; an additional recording cycle is still awaiting device interaction. Previous recording/upload validation is recorded separately.
 
 - Existing unit tests cover endpoint validation, spool recovery and acknowledgement-safe uploads.
 - UI tests cover missing-credential rejection, manual focus controls and retaining a chosen frame rate through navigation and rotation. These tests address both compact and regular-width presentations.
