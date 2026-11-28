@@ -55,9 +55,10 @@ def create_simulator():
         installed = [r.get("version") for r in runtimes if r.get("isAvailable") and ".iOS-" in r["identifier"]]
         raise RuntimeError(f"iOS {requested} Simulator runtime is unavailable; installed iOS runtimes: {installed}")
     types = json.loads(query("xcrun", "simctl", "list", "devicetypes", "--json"))["devicetypes"]
-    device = next((d for d in types if d["name"] == "iPhone SE (3rd generation)"), None)
+    device_name = os.environ.get("IOS_SIMULATOR_DEVICE", "iPhone SE (3rd generation)")
+    device = next((d for d in types if d["name"] == device_name), None)
     if device is None:
-        raise RuntimeError("The small-screen iPhone SE (3rd generation) simulator type is unavailable")
+        raise RuntimeError(f"The requested simulator type is unavailable: {device_name}")
     identity = query("xcrun", "simctl", "create", "LANCam-CI-" + uuid.uuid4().hex[:8],
                      device["identifier"], matches[0]["identifier"]).strip()
     return identity, requested
@@ -75,13 +76,15 @@ def test(status):
     identity, version = create_simulator()
     print(f"Created disposable Simulator {identity}, iOS {version}", flush=True)
     (REPORTS / "simulator.json").write_text(json.dumps({"udid": identity, "runtime": version,
-                                                       "device": "iPhone SE (3rd generation)"}, indent=2))
+                                                       "device": os.environ.get("IOS_SIMULATOR_DEVICE", "iPhone SE (3rd generation)")}, indent=2))
     results = REPORTS / ("ios-tests-" + time.strftime("%Y%m%d-%H%M%S") + ".xcresult")
     try:
         status["phase"] = "simulator_boot"
         run(["xcrun", "simctl", "boot", identity], "simulator-boot.log", timeout=60)
         run(["xcrun", "simctl", "bootstatus", identity, "-b"], "simulator-ready.log",
             timeout=int(os.environ.get("IOS_SIMULATOR_BOOT_TIMEOUT", "420")))
+        run(["xcrun", "simctl", "ui", identity, "appearance",
+             os.environ.get("IOS_TEST_APPEARANCE", "light")], "simulator-appearance.log")
         status["phase"] = "xcodebuild_test"
         run(["xcodebuild", "-project", str(PROJECT), "-scheme", "LANCam", "-configuration", "Debug",
              "-destination", "platform=iOS Simulator,id=" + identity,

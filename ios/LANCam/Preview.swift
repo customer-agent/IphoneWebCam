@@ -1,4 +1,4 @@
-import SwiftUI
+import UIKit
 import AVFoundation
 
 final class PreviewUIView: UIView {
@@ -10,16 +10,4 @@ final class PreviewUIView: UIView {
             connection.videoOrientation = .portrait
         }
     }
-}
-
-struct CameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
-    func makeUIView(context: Context) -> PreviewUIView {
-        let view = PreviewUIView()
-        view.backgroundColor = .black
-        view.videoLayer.session = session
-        view.videoLayer.videoGravity = .resizeAspect
-        return view
-    }
-    func updateUIView(_ view: PreviewUIView, context: Context) {}
 }
