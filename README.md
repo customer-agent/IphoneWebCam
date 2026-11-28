@@ -4,9 +4,9 @@
 
 **编译与测试：** 仓库包含 macOS/Xcode 自动构建、11 个 iOS 单元测试、2 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
 
-**2026-09-11 实测结果：** iPhone 目标编译成功；11 个 iOS 单元测试、2 个 UI 测试、9 个 Linux 接收端测试及 2 个沙盒脚本回归测试全部通过。iOS 共 13 项、0 失败、0 跳过。[查看通过的运行 #3](https://github.com/customer-agent/IphoneWebCam/actions/runs/34559653858)；被验证的提交为 `fe1c2222abe9433d37d999b2fbac000ba37ce7df`，后续结果记录提交仅修改文档。
+**2026-11-28 实测结果：** [GitHub Actions 运行 #7](https://github.com/customer-agent/IphoneWebCam/actions/runs/46101672238) 全部通过：11 个 iOS 单元测试、2 个 UI 测试、9 个 Linux 接收端测试、5 个部署/沙盒脚本测试，共 27 项。验证提交为 `afdc6fef00dee8b40354f8288f5abc5d2bcde4ac`。
 
-**安装状态：** 尚未签名或在真实 iPhone 上运行。源码和测试报告不是可直接安装的 IPA；安装到手机需在 Xcode 中配置你的签名，并完成真机验证。
+**安装与真机状态：** 已在 iPhone 7 / iOS 13.6 上完成签名安装、启动和实际录像上传，没有升级手机系统。接收端短暂离线时，手机保留片段，恢复后自动补传、合并并清空缓存。测试接收端运行在 Mac；正式 Linux 主机和长时间运行尚未验收。
 
 当前源码在 [开发分支 `codex/ios-sandbox`](https://github.com/customer-agent/IphoneWebCam/tree/codex/ios-sandbox)，由 [PR #1](https://github.com/customer-agent/IphoneWebCam/pull/1) 提供审阅。PR 合并前，请选择该分支下载，或执行：
 
@@ -15,7 +15,7 @@ git clone --branch codex/ios-sandbox https://github.com/customer-agent/IphoneWeb
 cd IphoneWebCam
 ```
 
-你提到的“iPhone 7s”不是苹果正式型号名称，本工程已增加 **iPhone 7 / 7 Plus、iOS 13.6 及以上** 的兼容实现（真机验收状态见下文）；同样可在满足 API 和相机能力要求的较新 iPhone 上编译运行。请先在“设置 → 通用 → 关于本机”确认型号与系统。苹果的 [iOS 15.8.7 说明](https://support.apple.com/en-us/126632)明确列出了 iPhone 7 系列。
+本工程支持 **iPhone 7 / 7 Plus、iOS 13.6 及以上** 的兼容实现，已完成 iPhone 7 / iOS 13.6 的基础真机验收。其他型号仍需按实际相机能力验证。
 
 ## Base44 项目
 
@@ -53,7 +53,7 @@ Base44 项目尚未验证页面、录像或上传实现，也未接入本仓库�
 - 界面、倒计时、后台停录使用 iOS 13 可用接口；使用启动 Storyboard 保持 iPhone 全屏尺寸。
 - 上传使用 URLSession completion 接口桥接 async，保留取消、确认后删除和断网重试语义。
 - Swift 并发兼容运行库随应用打包；最低部署版本为 13.6。
-- 已完成 Mac 上 11 项共享核心测试。iOS 13.6 签名安装和真实相机验收仍在进行，不能将编译通过视为真机通过。
+- 已完成 iOS 13.6 真机签名安装、H.264 编码、局域网上传和接收端离线补传验证；详细范围与限制见 `IOS-TESTING.md`。
 - CI 额外保留 `LANCam-unsigned.zip`，它必须在本机签名后才可安装，不能直接当作 IPA 使用。
 
 ## 1. 在 Linux 启动接收服务
@@ -175,7 +175,7 @@ GitHub Actions 的 Linux 任务执行 `python3 -m unittest discover -s linux -v`
 - 显式开启覆盖后才回收最旧完成文件。
 - 合并失败保留源分片。
 
-macOS 构建与模拟器测试记录见 [VALIDATION.json](VALIDATION.json)。**未进行签名安装、真机拍摄、2TB 容量、长时间运行或 Docker 实机部署测试。**
+构建、模拟器与真机测试记录见 [VALIDATION.json](VALIDATION.json)。本次最终保存 30 个 MP4，共 224,135,269 字节，全部通过完整解码检查，手机缓存和接收端队列清零。**尚未验证正式 Linux 主机、2 TB 容量和长时间运行可靠性。**
 
 ## 协议与实现文件
 
