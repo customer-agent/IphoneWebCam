@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-29",
+  "code_commit": "df000f43548a4783ed452a8bbb48a225d8e91ece",
+  "app_build": 3,
+  "physical_device": {
+    "model": "iPhone 7",
+    "ios": "13.6",
+    "installed": true,
+    "operator_confirmed_queue_empty": true,
+    "recording": {
+      "duration_seconds": 32.533333,
+      "codec": "h264",
+      "width": 1080,
+      "height": 1920,
+      "frames": 488,
+      "bytes": 9614303,
+      "sha256": "b24429967d59bff7aa645fc3211c8697e32814dc40a573f3bb04c5d605997e1e",
+      "full_decode_exit": 0,
+      "decode_errors": []
+    },
+    "phone_spool_empty": true,
+    "remote_uploading_files": 0
+  },
+  "local_tests": {
+    "xcode": "26.0.1",
+    "simulator_ios": "26.0",
+    "unit_passed": 21,
+    "ui_passed": 4,
+    "failed": 0
+  },
+  "webdav_integration": {
+    "server": "WsgiDAV 4.4.1 on Mac",
+    "authentication_rejection": true,
+    "probe_cleanup": true,
+    "redirect_refused": true,
+    "injected_http_503_retains_media": true,
+    "retry_clears_queue": true,
+    "exact_received_bytes": true,
+    "full_decode": true
+  },
+  "limitations": [
+    "Short foreground recording only; long-duration and production NAS brand testing pending.",
+    "Physical offline/restart recovery pending; mocked and standard-server retry tests passed.",
+    "WebDAV Basic authentication and PUT/HEAD/MOVE/DELETE required; file length verification is not a remote checksum.",
+    "SMB and SFTP not included in this WebDAV change."
+  ]
+}

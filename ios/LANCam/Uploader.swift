@@ -3,7 +3,7 @@ import Combine
 
 @MainActor
 final class Uploader: ObservableObject {
-    @Published var message = "尚未连接 Linux"
+    @Published var message = "尚未连接上传位置"
     @Published var queuedMB = 0.0
     @Published var pendingSessions = 0
     @Published var freeGB: Double?
@@ -13,10 +13,19 @@ final class Uploader: ObservableObject {
     private var token = ""
     private let spool: Spool
     private let session: URLSession
+    private let webDAVSession: URLSession
+    private let password: (String) -> String
+    private let assemble: (SessionInfo, Spool) async throws -> URL
 
-    init(spool: Spool = .shared, session: URLSession? = nil) {
+    init(spool: Spool = .shared, session: URLSession? = nil, webDAVSession: URLSession? = nil,
+         password: @escaping (String) -> String = { Credential.load(account: $0) },
+         assemble: @escaping (SessionInfo, Spool) async throws -> URL = { try await MovieAssembler.prepare($0, spool: $1) }) {
         self.spool = spool
         self.session = session ?? Self.makeSession()
+        self.webDAVSession = webDAVSession ?? WebDAVClient.makeSession()
+        self.password = password
+        self.assemble = assemble
+        pendingSessions = spool.sessions().count
     }
 
     private static func makeSession() -> URLSession {
@@ -63,6 +72,14 @@ final class Uploader: ObservableObject {
         message = "Linux 连接成功；\((value["delete_oldest"] as? Bool) == true ? "允许循环覆盖" : "满盘停止，保留已有录像")"
     }
 
+    func checkWebDAV(_ target: WebDAVDestination, password: String) async throws {
+        freeGB = nil
+        connected = false
+        try await WebDAVClient(target: target, password: password, session: webDAVSession).check()
+        connected = true
+        message = "WebDAV 连接成功，目录读写和重命名已通过测试"
+    }
+
     private func request(base: URL, path: String, method: String,
                          json: [String: Any]? = nil, file: URL? = nil) async throws -> [String: Any] {
         var request = URLRequest(url: base.appendingPathComponent(path))
@@ -96,7 +113,32 @@ final class Uploader: ObservableObject {
         queuedMB = Double(spool.usedBytes) / 1024 / 1024
         let pending = spool.sessions()
         pendingSessions = pending.count
-        guard let info = pending.first, !token.isEmpty else { return false }
+        guard let info = pending.first else { return false }
+        if let target = info.webDAV {
+            guard spool.closed(info.id) != nil else {
+                message = "WebDAV：正在录制，文件完成后自动上传（约 1 分钟一个 MP4）"
+                return false
+            }
+            let secret = password(target.credentialAccount)
+            guard !secret.isEmpty else { throw CameraFailure.message("请在设置中填写该 WebDAV 账号的密码以继续补传") }
+            message = "正在合成完整 MP4，原片段已保留"
+            let file = try await assemble(info, spool)
+            message = "正在上传完整 MP4 到 WebDAV"
+            do {
+                try await WebDAVClient(target: target, password: secret, session: webDAVSession).upload(file, info: info)
+            } catch {
+                if (error as? WebDAVFailure)?.status == 507 { onStorageFull?() }
+                throw error
+            }
+            try Task.checkCancellation()
+            try spool.remove(info.id)
+            pendingSessions = spool.sessions().count
+            queuedMB = Double(spool.usedBytes) / 1024 / 1024
+            connected = true
+            message = "完整 MP4 已保存至 WebDAV，文件大小已核对"
+            return true
+        }
+        guard !token.isEmpty else { return false }
         let base = try receiverURL(info.endpoint)
         let path = "api/sessions/\(info.id)"
         var ack = spool.ack(info.id)
@@ -172,7 +214,7 @@ private final class RequestCancellation: @unchecked Sendable {
     }
 }
 
-private extension URLSession {
+extension URLSession {
     func compatibleResponse(for request: URLRequest, file: URL? = nil) async throws -> (Data, URLResponse) {
         let cancellation = RequestCancellation()
         return try await withTaskCancellationHandler(operation: {

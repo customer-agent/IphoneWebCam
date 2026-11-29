@@ -12,6 +12,32 @@ struct CameraSettings: Codable {
     var recordMinutes = 25
     var restMinutes = 5
     var fileMinutes = 5
+    // Optional fields preserve settings saved by releases before WebDAV.
+    var uploadDestination: UploadDestination?
+    var webDAV: WebDAVDestination?
+
+    var usesWebDAV: Bool { uploadDestination == .webDAV }
+    var effectiveFileMinutes: Int { usesWebDAV ? 1 : fileMinutes }
+    var destinationURL: String { usesWebDAV ? (webDAV?.url ?? "") : serverURL }
+
+    func validateDestination(pending: [SessionInfo]) throws {
+        if usesWebDAV {
+            guard let target = webDAV else { throw CameraFailure.message("请填写 WebDAV 设置") }
+            _ = try webDAVURL(target.url)
+            guard !target.username.isEmpty, !target.username.contains(":"),
+                  target.username.rangeOfCharacter(from: .newlines) == nil else {
+                throw CameraFailure.message("请输入 WebDAV 用户名，不能包含冒号或换行")
+            }
+            guard pending.allSatisfy({ $0.webDAV == target }) else {
+                throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
+            }
+        } else {
+            _ = try receiverURL(serverURL)
+            guard pending.allSatisfy({ $0.webDAV == nil && $0.endpoint == serverURL }) else {
+                throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
+            }
+        }
+    }
 
     static func load() -> CameraSettings {
         guard let data = UserDefaults.standard.data(forKey: "camera.settings"),
@@ -36,8 +62,9 @@ enum Credential {
         kSecAttrService as String: "LANCam.receiver",
         kSecAttrAccount as String: "token"
     ]
-    static func load() -> String {
+    static func load(account: String = "token") -> String {
         var q = query
+        q[kSecAttrAccount as String] = account
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -45,7 +72,9 @@ enum Credential {
               let data = result as? Data else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
     }
-    static func save(_ value: String) throws {
+    static func save(_ value: String, account: String = "token") throws {
+        var query = self.query
+        query[kSecAttrAccount as String] = account
         let data = Data(value.utf8)
         let update = SecItemUpdate(query as CFDictionary,
                                   [kSecValueData as String: data] as CFDictionary)
@@ -97,6 +126,8 @@ struct SessionInfo: Codable {
     let width: Int
     let height: Int
     let fps: Int
+    // A queue item keeps its original target; passwords live only in Keychain.
+    var webDAV: WebDAVDestination? = nil
 
     var payload: [String: Any] {
         ["width": width, "height": height, "fps": fps,

@@ -4,6 +4,21 @@ final class LANCamUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    func testWebDAVSelectionShowsNativeCredentialFields() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        let destination = app.buttons["upload-destination"].firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 10))
+        destination.tap()
+        app.buttons["WebDAV / NAS"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["webdav-username"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["webdav-password"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["receiver-token"].firstMatch.exists)
+        XCTAssertTrue(destination.label.contains("WebDAV"))
+    }
+
+    @MainActor
     private func openPage(_ name: String, id: String, in app: XCUIApplication) {
         // iOS 27.1+ presents Duo tabs in a vertical system toolbar.
         // Query the accessible button without assuming a bottom TabBar container.
@@ -15,9 +30,22 @@ final class LANCamUITests: XCTestCase {
     @MainActor
     private func scrollForward(_ app: XCUIApplication, page: String = "settings-page") {
         let table = app.tables[page].firstMatch
-        let start = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
-        let end = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        // Drag in the inset-grouped table gutter. A UIButton can consume a
+        // gesture that starts in the middle of the list on iOS 18 / iPhone SE.
+        let start = table.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.78))
+        let end = table.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.32))
         start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
+    @MainActor
+    private func visibleButton(_ id: String, in app: XCUIApplication) -> XCUIElement? {
+        // During a split-view transition, the old compact controller may still
+        // exist with an empty/off-screen frame. Do not ask XCTest to hit-test it.
+        app.buttons.matching(identifier: id).allElementsBoundByIndex.first { element in
+            let frame = element.frame
+            return !frame.isEmpty && !frame.isNull && !frame.isInfinite &&
+                frame.intersects(app.frame) && element.isHittable
+        }
     }
 
     @MainActor
@@ -75,7 +103,7 @@ final class LANCamUITests: XCTestCase {
             if fps.exists && fps.isHittable { break }
             scrollForward(app)
         }
-        XCTAssertTrue(fps.isHittable)
+        XCTAssertTrue(fps.isHittable, app.debugDescription)
         fps.tap()
         let choice = app.buttons["24"].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 3))
@@ -85,12 +113,19 @@ final class LANCamUITests: XCTestCase {
         openPage("录像", id: "recording-page", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let start = app.buttons["start-recording"].firstMatch
+        let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            // A foldable or multitasking window can stay portrait-shaped after
+            // device rotation. Wait for a real page layout, not an aspect ratio.
+            app.tables.matching(identifier: "recording-page").allElementsBoundByIndex.contains {
+                !$0.frame.isEmpty && $0.frame.intersects(app.frame)
+            }
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [layout], timeout: 10), .completed)
         for _ in 0..<8 {
-            if start.exists && start.isHittable { break }
+            if visibleButton("start-recording", in: app) != nil { break }
             scrollForward(app, page: "recording-page")
         }
-        XCTAssertTrue(start.isHittable)
+        XCTAssertNotNil(visibleButton("start-recording", in: app), app.debugDescription)
         XCUIDevice.shared.orientation = .portrait
         openPage("设置", id: "settings-page", in: app)
         for _ in 0..<12 {
