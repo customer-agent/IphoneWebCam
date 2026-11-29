@@ -26,7 +26,7 @@ struct SMBAddress {
     let directory: String
 
     init(_ raw: String, encrypted: Bool) throws {
-        guard var parts = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+        guard var parts = destinationComponents(raw),
               parts.scheme?.lowercased() == "smb", let host = parts.host, !host.isEmpty,
               !host.contains("%"), !host.contains("\0"),
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,

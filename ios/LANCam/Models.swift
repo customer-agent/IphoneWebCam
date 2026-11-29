@@ -107,6 +107,15 @@ enum Credential {
     }
 }
 
+// iOS 13 Foundation does not automatically encode Unicode URL paths. Keep
+// existing escapes and URI delimiters intact, then validate decoded components.
+func destinationComponents(_ raw: String) -> URLComponents? {
+    let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%")
+    guard let encoded = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        .addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+    return URLComponents(string: encoded)
+}
+
 func receiverURL(_ raw: String) throws -> URL {
     guard let components = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
           let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),

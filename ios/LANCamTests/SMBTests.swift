@@ -44,6 +44,9 @@ final class SMBTests: XCTestCase {
         XCTAssertEqual(address.server, "192.168.31.60:1445")
         XCTAssertEqual(address.share, "video")
         XCTAssertEqual(address.path("a.mp4"), "录像/a.mp4")
+        XCTAssertEqual(destinationComponents("smb://nas.local/video/录像/a%20b")?.percentEncodedPath,
+                       "/video/%E5%BD%95%E5%83%8F/a%20b")
+        XCTAssertEqual(try webDAVURL("https://nas.local/video/录像/").path, "/video/录像")
         XCTAssertNoThrow(try SMBAddress("smb://nas.local/share", encrypted: false))
         XCTAssertNoThrow(try SMBAddress("smb://nas.example.com/share", encrypted: true))
         for value in ["smb://nas.example.com/share", "smb://192.168.1.2", "smb://user:pw@192.168.1.2/share",
