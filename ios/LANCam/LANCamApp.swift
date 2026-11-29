@@ -1,11 +1,10 @@
-import SwiftUI
 import UIKit
 
-// UIKit owns the window and observable objects on iOS 13 as well as newer OSes.
+// A single shared model owns capture and upload; windows belong to scenes.
 @main
 @MainActor
 final class LANCamApp: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
+    private(set) var model: CameraUIModel!
     private let camera = CameraEngine()
     private let uploader = Uploader()
 
@@ -44,10 +43,22 @@ final class LANCamApp: UIResponder, UIApplicationDelegate {
         #endif
         do { try Spool.shared.recover() }
         catch { Spool.shared.recoveryError = "缓存恢复失败：\(error.localizedDescription)" }
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = UIHostingController(rootView: ContentView(camera: camera, uploader: uploader))
+        model = CameraUIModel(camera: camera, uploader: uploader)
+        return true
+    }
+}
+
+@MainActor
+final class CameraSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene,
+              let app = UIApplication.shared.delegate as? LANCamApp else { return }
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = CameraInterface.makeRoot(model: app.model)
         self.window = window
         window.makeKeyAndVisible()
-        return true
     }
 }

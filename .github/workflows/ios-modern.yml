@@ -1,0 +1,54 @@
+name: Modern iOS native UI
+
+"on":
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-modern-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  modern:
+    name: Xcode 27.2 / ${{ matrix.device }} / ${{ matrix.appearance }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone 17
+            appearance: light
+            artifact: iphone
+          - device: iPhone Duo
+            appearance: dark
+            artifact: duo
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      IOS_SIMULATOR_VERSION: "27.2"
+      LANCAM_DEPLOYMENT_TARGET: "15.0"
+      IOS_SIMULATOR_DEVICE: ${{ matrix.device }}
+      IOS_TEST_APPEARANCE: ${{ matrix.appearance }}
+      IOS_SIMULATOR_BOOT_TIMEOUT: "420"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build modern iOS 15+ artifact with the current SDK
+        run: python3 scripts/run_ios_sandbox.py --stage build
+      - name: Package unsigned modern device app for local signing
+        run: ditto -c -k --sequesterRsrc --keepParent build/device/Build/Products/Release-iphoneos/LANCam.app build/reports/LANCam-unsigned.zip
+      - name: Test native controls and adaptive layout
+        run: python3 scripts/run_ios_sandbox.py --stage test
+      - name: Preserve diagnostics and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: native-ui-${{ matrix.artifact }}
+          path: build/reports/
+          retention-days: 7
+          if-no-files-found: warn

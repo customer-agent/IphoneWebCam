@@ -55,19 +55,36 @@ def create_simulator():
         installed = [r.get("version") for r in runtimes if r.get("isAvailable") and ".iOS-" in r["identifier"]]
         raise RuntimeError(f"iOS {requested} Simulator runtime is unavailable; installed iOS runtimes: {installed}")
     types = json.loads(query("xcrun", "simctl", "list", "devicetypes", "--json"))["devicetypes"]
-    device = next((d for d in types if d["name"] == "iPhone SE (3rd generation)"), None)
+    device_name = os.environ.get("IOS_SIMULATOR_DEVICE", "iPhone SE (3rd generation)")
+    device = next((d for d in types if d["name"] == device_name), None)
     if device is None:
-        raise RuntimeError("The small-screen iPhone SE (3rd generation) simulator type is unavailable")
-    identity = query("xcrun", "simctl", "create", "LANCam-CI-" + uuid.uuid4().hex[:8],
-                     device["identifier"], matches[0]["identifier"]).strip()
-    return identity, requested
+        raise RuntimeError(f"The requested simulator type is unavailable: {device_name}")
+    # A version can have both a general runtime and a device-specific runtime
+    # (for example iPhone Duo). Probe only matching installed runtimes instead
+    # of assuming the first runtime with this version supports every device.
+    failures = []
+    name = "LANCam-CI-" + uuid.uuid4().hex[:8]
+    for runtime in matches:
+        command = ["xcrun", "simctl", "create", name, device["identifier"], runtime["identifier"]]
+        result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=60)
+        if result.returncode == 0:
+            return result.stdout.strip(), requested
+        failures.append(runtime["identifier"] + ": " + result.stderr.strip())
+    raise RuntimeError("No compatible installed runtime for " + device_name + ": " + "; ".join(failures))
+
+
+def deployment_settings():
+    # SDK 27 rejects iOS 13 deployment targets. CI explicitly builds a modern
+    # artifact without changing the legacy target in the project itself.
+    target = os.environ.get("LANCAM_DEPLOYMENT_TARGET")
+    return ["IPHONEOS_DEPLOYMENT_TARGET=" + target] if target else []
 
 
 def build():
     run(["xcodebuild", "-project", str(PROJECT), "-scheme", "LANCam", "-configuration", "Release",
          "-sdk", "iphoneos", "-destination", "generic/platform=iOS",
          "-derivedDataPath", str(ROOT / "build" / "device"),
-         "CODE_SIGNING_ALLOWED=NO", "build"], "device-build.log")
+         "CODE_SIGNING_ALLOWED=NO"] + deployment_settings() + ["build"], "device-build.log")
 
 
 def test(status):
@@ -75,20 +92,22 @@ def test(status):
     identity, version = create_simulator()
     print(f"Created disposable Simulator {identity}, iOS {version}", flush=True)
     (REPORTS / "simulator.json").write_text(json.dumps({"udid": identity, "runtime": version,
-                                                       "device": "iPhone SE (3rd generation)"}, indent=2))
+                                                       "device": os.environ.get("IOS_SIMULATOR_DEVICE", "iPhone SE (3rd generation)")}, indent=2))
     results = REPORTS / ("ios-tests-" + time.strftime("%Y%m%d-%H%M%S") + ".xcresult")
     try:
         status["phase"] = "simulator_boot"
         run(["xcrun", "simctl", "boot", identity], "simulator-boot.log", timeout=60)
         run(["xcrun", "simctl", "bootstatus", identity, "-b"], "simulator-ready.log",
             timeout=int(os.environ.get("IOS_SIMULATOR_BOOT_TIMEOUT", "420")))
+        run(["xcrun", "simctl", "ui", identity, "appearance",
+             os.environ.get("IOS_TEST_APPEARANCE", "light")], "simulator-appearance.log")
         status["phase"] = "xcodebuild_test"
         run(["xcodebuild", "-project", str(PROJECT), "-scheme", "LANCam", "-configuration", "Debug",
              "-destination", "platform=iOS Simulator,id=" + identity,
              "-derivedDataPath", str(ROOT / "build" / "simulator"),
              "-resultBundlePath", str(results), "-parallel-testing-enabled", "NO",
              "-maximum-concurrent-test-simulator-destinations", "1",
-             "test"], "ios-tests.log")
+             ] + deployment_settings() + ["test"], "ios-tests.log")
         status["phase"] = "tests_complete"
     finally:
         if results.exists():
@@ -114,6 +133,7 @@ def main():
             raise RuntimeError("This host is not macOS. Xcode compilation and iOS tests were NOT executed.")
         xcode = query("xcodebuild", "-version")
         status["xcode"] = xcode.strip()
+        status["deployment_target_override"] = os.environ.get("LANCAM_DEPLOYMENT_TARGET")
         (REPORTS / "xcode-version.txt").write_text(xcode)
         if args.stage in ("all", "build"):
             build()

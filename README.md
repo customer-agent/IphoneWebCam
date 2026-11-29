@@ -2,7 +2,7 @@
 
 这是一个 **iOS 原生 Swift 工程 + Linux 接收服务的开发版本**。手机采集后置摄像头视频，约每 2 秒上传一个 H.264 MP4 小片段；Linux 按设置合并成较长的 MP4 文件。可以控制实际曝光补偿、镜头对焦、帧率和定时录停。
 
-**编译与测试：** 仓库包含 macOS/Xcode 自动构建、11 个 iOS 单元测试、2 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
+**编译与测试：** 仓库包含 macOS/Xcode 自动构建、11 个 iOS 单元测试、3 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
 
 **2026-11-28 实测结果：** [GitHub Actions 运行 #7](https://github.com/customer-agent/IphoneWebCam/actions/runs/46101672238) 全部通过：11 个 iOS 单元测试、2 个 UI 测试、9 个 Linux 接收端测试、5 个部署/沙盒脚本测试，共 27 项。验证提交为 `afdc6fef00dee8b40354f8288f5abc5d2bcde4ac`。
 
@@ -47,10 +47,12 @@ Base44 项目尚未验证页面、录像或上传实现，也未接入本仓库�
 
 手机在录像和定时休息期间保持常亮，休息时相机会关闭但补传继续。系统中断、来电等可能导致停录。系统温度到达 critical 时停止录像。应用被强杀/断电时，最后一个尚未封装完成的小片段可能丢失；再次打开会恢复已完成的本地片段。**不能据此保证全天候无丢帧或无人值守长期运行，需先做真机长时间验证。**
 
+**原生界面改造：** 已换为 UIKit 控件；iPhone 7 / iOS 13.6 上新增的 37.1 秒录像完整上传、解码无错误，手机缓存与接收端队列清空，用户确认深色文字和导航栏清楚。新界面验收见 [NATIVE-UI-VALIDATION.json](NATIVE-UI-VALIDATION.json)，深浅色、系统材质及宽窄屏边界见 [NATIVE-UI.md](NATIVE-UI.md)。Xcode 27.2 的现代安装包最低为 iOS 15；保留 iOS 13.6 需要独立构建。下述旧真机记录对应 `VALIDATION.json` 的原验证提交。
+
 ## iOS 13.6 兼容适配（2026-11-28）
 
-- 采用 UIKit 应用生命周期，由 App delegate 持有相机、上传对象，避免旧 SwiftUI 的对象重复创建。
-- 界面、倒计时、后台停录使用 iOS 13 可用接口；使用启动 Storyboard 保持 iPhone 全屏尺寸。
+- 采用 UIKit 应用生命周期，由 App delegate 持有相机、上传对象，由 scene 创建 UIKit 系统控件界面，避免调整布局时重复创建相机对象。
+- iOS 13.6 使用原生标签页；iOS 14+ 在宽屏使用系统分栏。界面支持系统深浅色、横竖屏和窗口缩放；使用启动 Storyboard。
 - 上传使用 URLSession completion 接口桥接 async，保留取消、确认后删除和断网重试语义。
 - Swift 并发兼容运行库随应用打包；最低部署版本为 13.6。
 - 已完成 iOS 13.6 真机签名安装、H.264 编码、局域网上传和接收端离线补传验证；详细范围与限制见 `IOS-TESTING.md`。
