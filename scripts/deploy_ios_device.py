@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from verify_native_runtime import verify_native_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,6 +64,7 @@ def main():
         print('\n'.join(line for line in lines if 'error:' in line or 'warning:' in line))
         raise RuntimeError('Signing/build failed; see ' + str(log))
     app = output / 'DerivedData' / 'Build' / 'Products' / 'Debug-iphoneos' / 'LANCam.app'
+    verify_native_runtime(app)
     info = plistlib.loads((app / 'Info.plist').read_bytes())
     if info['CFBundleIdentifier'] != args.bundle_id:
         raise RuntimeError('Built bundle ID differs from requested bundle ID.')
