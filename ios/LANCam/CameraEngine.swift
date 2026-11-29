@@ -70,7 +70,7 @@ final class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSa
                         return
                     }
                     do {
-                        _ = try receiverURL(value.serverURL)
+                        try value.validateDestination(pending: Spool.shared.sessions())
                         guard (1...120).contains(value.recordMinutes), (0...120).contains(value.restMinutes),
                               [1, 5, 10, 30, 60].contains(value.fileMinutes),
                               [10, 15, 24, 30].contains(value.fps), [720, 1080].contains(value.resolution),
@@ -199,7 +199,7 @@ final class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSa
         let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         do {
             if let existing = group,
-               CMTimeGetSeconds(CMTimeSubtract(timestamp, existing.start)) >= Double(settings.fileMinutes * 60) {
+               CMTimeGetSeconds(CMTimeSubtract(timestamp, existing.start)) >= Double(settings.effectiveFileMinutes * 60) {
                 finishChunk()
                 sealGroup()
             }
@@ -216,9 +216,10 @@ final class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSa
                 }
                 let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
                 if group == nil {
-                    let info = SessionInfo(id: UUID().uuidString.lowercased(), endpoint: settings.serverURL,
+                    let info = SessionInfo(id: UUID().uuidString.lowercased(), endpoint: settings.destinationURL,
                                            startedAt: ISO8601DateFormatter().string(from: Date()),
-                                           width: width, height: height, fps: settings.fps)
+                                           width: width, height: height, fps: settings.fps,
+                                           webDAV: settings.usesWebDAV ? settings.webDAV : nil)
                     try Spool.shared.create(info)
                     group = RecordingGroup(info, start: timestamp)
                 }

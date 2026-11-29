@@ -8,6 +8,7 @@ final class CameraUIModel: ObservableObject {
     let uploader: Uploader
     @Published var settings = CameraSettings.load()
     @Published var token = Credential.load()
+    @Published var webDAVPassword = ""
     @Published var checking = false
     @Published var error = ""
     private var observations = Set<AnyCancellable>()
@@ -17,13 +18,15 @@ final class CameraUIModel: ObservableObject {
     init(camera: CameraEngine, uploader: Uploader) {
         self.camera = camera
         self.uploader = uploader
+        if settings.webDAV == nil { settings.webDAV = WebDAVDestination() }
+        if let target = settings.webDAV { webDAVPassword = Credential.load(account: target.credentialAccount) }
         error = Spool.shared.recoveryError
         camera.objectWillChange.merge(with: uploader.objectWillChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.objectWillChange.send() }
             .store(in: &observations)
         uploader.onStorageFull = { [weak camera] in
-            camera?.stop(reason: "Linux 磁盘空间不足，已停止新录像；手机待传片段已保留")
+            camera?.stop(reason: "目标存储空间不足，已停止新录像；手机待传片段已保留")
         }
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak camera] _ in
@@ -38,15 +41,22 @@ final class CameraUIModel: ObservableObject {
         error = ""
         defer { checking = false }
         do {
-            _ = try receiverURL(settings.serverURL)
-            let cleanToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard cleanToken.count >= 24 else {
-                throw CameraFailure.message("请填写 Linux 启动时生成的完整令牌")
+            try settings.validateDestination(pending: Spool.shared.sessions())
+            if settings.usesWebDAV, let target = settings.webDAV {
+                guard !webDAVPassword.isEmpty else { throw CameraFailure.message("请填写 WebDAV 密码或应用专用密码") }
+                try Credential.save(webDAVPassword, account: target.credentialAccount)
+                settings.save()
+                try await uploader.checkWebDAV(target, password: webDAVPassword)
+            } else {
+                let cleanToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard cleanToken.count >= 24 else {
+                    throw CameraFailure.message("请填写 Linux 启动时生成的完整令牌")
+                }
+                try Credential.save(cleanToken)
+                settings.save()
+                uploader.start(token: cleanToken)
+                try await uploader.check(endpoint: settings.serverURL, token: cleanToken)
             }
-            try Credential.save(cleanToken)
-            settings.save()
-            uploader.start(token: cleanToken)
-            try await uploader.check(endpoint: settings.serverURL, token: cleanToken)
             if startRecording { camera.start(settings) }
             return true
         } catch {
@@ -226,7 +236,7 @@ final class RecordingViewController: CameraFormController {
                 Self.cell([preview, caption])
             ], footer: "保持 App 在前台。锁屏、切换应用或系统中断会停录，需要手动重新开始。画面保持竖向录制；界面可旋转和调整大小。"),
             Section(title: "传输状态", cells: [Self.cell([transfer, cache, pending, disk, dropped])],
-                    footer: "约每 2 秒上传一个 H.264 视频片段。断网时暂存，接收端确认后才删除手机副本。停止后请保持前台，等待待完成文件归零。")
+                    footer: "WebDAV：约每 1 分钟合成并上传一个完整 MP4。Linux 接收端：约每 2 秒上传片段。断网时暂存，确认保存后才删除手机副本。停止后请保持前台，等待待完成文件归零。")
         ]
         render()
     }
@@ -268,7 +278,7 @@ final class RecordingViewController: CameraFormController {
         startButton.tintColor = camera.isRunning ? .systemRed : .systemBlue
         startButton.isEnabled = camera.isRunning || !model.locked
         transfer.text = uploader.message
-        cache.text = String(format: "手机待传缓存：%.1f / 250 MiB", uploader.queuedMB)
+        cache.text = String(format: "手机待传缓存：%.1f MiB（达 250 MiB 停录）", uploader.queuedMB)
         pending.text = "待完成文件：\(uploader.pendingSessions)"
         disk.text = uploader.freeGB.map { String(format: "连接测试时磁盘可用：%.1f GB", $0) }
         disk.isHidden = uploader.freeGB == nil
@@ -289,6 +299,12 @@ final class RecordingViewController: CameraFormController {
 final class CameraSettingsViewController: CameraFormController, UITextFieldDelegate {
     private let endpoint = UITextField()
     private let token = UITextField()
+    private let username = UITextField()
+    private let password = UITextField()
+    private var destinationButton: UIButton!
+    private var connectionCells: [UITableViewCell] = []
+    private var webDAVCells: [UITableViewCell] = []
+    private var lastDestination: Bool?
     private let focus = UISwitch()
     private let exposure = UISlider()
     private let lens = UISlider()
@@ -317,6 +333,10 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         endpoint.keyboardType = .URL
         configureField(token, placeholder: "Linux 的 CAMERA_TOKEN", id: "receiver-token")
         token.isSecureTextEntry = true
+        configureField(username, placeholder: "NAS 用户名", id: "webdav-username")
+        configureField(password, placeholder: "密码或应用专用密码", id: "webdav-password")
+        password.isSecureTextEntry = true
+        destinationButton = Self.button("", id: "upload-destination", target: self, action: #selector(chooseDestination))
         checkButton = Self.button("保存设置并测试连接", id: "test-connection", target: self, action: #selector(checkConnection))
         resolutionButton = Self.button("", id: "resolution", target: self, action: #selector(chooseResolution))
         fpsButton = Self.button("", id: "frame-rate", target: self, action: #selector(chooseFPS))
@@ -335,20 +355,24 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
             Self.cell([Self.label("连续自动对焦"), focus])
         ]
         lensCell = Self.cell([lensLabel, lens, Self.label("0 为近焦端，1 为远焦端；不代表米数。", style: .caption1)])
+        let destinationCell = Self.cell([destinationButton])
+        let endpointCell = Self.cell([Self.label("服务器／目录地址", style: .caption1), endpoint])
+        let checkCell = Self.cell([checkButton])
+        connectionCells = [destinationCell, endpointCell, Self.cell([Self.label("连接令牌", style: .caption1), token]), checkCell]
+        webDAVCells = [destinationCell, endpointCell,
+                      Self.cell([Self.label("用户名", style: .caption1), username]),
+                      Self.cell([Self.label("密码", style: .caption1), password]), checkCell]
         sections = [
-            Section(title: "Linux 接收端",
-                    cells: [Self.cell([Self.label("服务器地址", style: .caption1), endpoint]),
-                            Self.cell([Self.label("连接令牌", style: .caption1), token]), Self.cell([checkButton])],
-                    footer: "HTTP 仅限局域网，传输未加密；也支持可信证书的 HTTPS。令牌保存在本机钥匙串。待传队列清空前不能切换主机。"),
+            Section(title: "上传位置", cells: [], footer: nil),
             Section(title: "画面参数", cells: [], footer: nil),
             Section(title: "录像计划", cells: [Self.cell([recordLabel, record]), Self.cell([restLabel, rest]), Self.cell([fileButton])],
                     footer: "休息设为 0 即持续录像。休息时摄像头关闭、上传继续。停录时保留不足指定时长的最后一段。参数在下一次开始时生效。"),
             Section(title: "建议设置",
                     cells: [Self.cell([Self.label("旧款 iPhone 建议从 720p / 15 fps / 2 Mbps 开始，约 21.6 GB/天。当前只录视频，无音频。", style: .caption1),
-                                      Self.label("Linux 默认上限 1600 GB，并保留 50 GB 空间；实际以接收端配置及连接测试为准。", style: .caption1)])],
+                                      Self.label("WebDAV 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
                     footer: nil)
         ]
-        controls = [endpoint, token, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
+        controls = [destinationButton, endpoint, token, username, password, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
         render()
     }
 
@@ -388,8 +412,12 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     override func render() {
         guard isViewLoaded, checkButton != nil else { return }
         let settings = model.settings
-        if !endpoint.isFirstResponder { endpoint.text = settings.serverURL }
+        if !endpoint.isFirstResponder { endpoint.text = settings.destinationURL }
         if !token.isFirstResponder { token.text = model.token }
+        if !username.isFirstResponder { username.text = settings.webDAV?.username }
+        if !password.isFirstResponder { password.text = model.webDAVPassword }
+        endpoint.placeholder = settings.usesWebDAV ? "https://nas.local:5006/video/" : "http://192.168.1.10:8080"
+        destinationButton.setTitle(settings.usesWebDAV ? "上传到：WebDAV / NAS" : "上传到：Linux 接收端", for: .normal)
         focus.isOn = settings.automaticFocus
         exposure.value = settings.exposure
         lens.value = settings.lensPosition
@@ -398,7 +426,7 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         rest.value = Double(settings.restMinutes)
         resolutionButton.setTitle("分辨率：\(settings.resolution)p", for: .normal)
         fpsButton.setTitle("目标帧率：\(settings.fps) fps", for: .normal)
-        fileButton.setTitle("单个保存文件：约 \(settings.fileMinutes) 分钟", for: .normal)
+        fileButton.setTitle("单个保存文件：约 \(settings.effectiveFileMinutes) 分钟" + (settings.usesWebDAV ? "（WebDAV）" : ""), for: .normal)
         bitrateLabel.text = "目标码率：\(settings.bitrateMbps) Mbps"
         exposureLabel.text = String(format: "曝光补偿：%+.2f EV", settings.exposure)
         lensLabel.text = String(format: "镜头位置：%.2f", settings.lensPosition)
@@ -406,7 +434,18 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         restLabel.text = "随后休息：\(settings.restMinutes) 分钟"
         controls.forEach { $0.isEnabled = !model.locked }
         endpoint.isEnabled = !model.locked && model.uploader.pendingSessions == 0
+        destinationButton.isEnabled = endpoint.isEnabled
+        username.isEnabled = endpoint.isEnabled
+        fileButton.isEnabled = !model.locked && !settings.usesWebDAV
         checkButton.setTitle(model.checking ? "正在连接…" : "保存设置并测试连接", for: .normal)
+        if lastDestination != settings.usesWebDAV {
+            lastDestination = settings.usesWebDAV
+            sections[0] = Section(title: "上传位置", cells: settings.usesWebDAV ? webDAVCells : connectionCells,
+                footer: settings.usesWebDAV
+                    ? "填写已创建的 WebDAV 目录。支持用户名／密码登录，密码保存在本机钥匙串。推荐可信 HTTPS；局域网 HTTP 未加密。测试会检查读写和重命名权限。待传队列清空后才能切换位置或账号。"
+                    : "HTTP 仅限局域网，传输未加密；也支持可信证书的 HTTPS。令牌保存在本机钥匙串。待传队列清空前不能切换位置。")
+            tableView.reloadData()
+        }
         if lastFocus != settings.automaticFocus {
             lastFocus = settings.automaticFocus
             sections[1] = Section(title: "画面参数",
@@ -417,8 +456,27 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     }
 
     @objc private func editFields() {
-        model.settings.serverURL = endpoint.text ?? ""
+        if model.settings.usesWebDAV {
+            model.settings.webDAV?.url = endpoint.text ?? ""
+            model.settings.webDAV?.username = username.text ?? ""
+            model.webDAVPassword = password.text ?? ""
+        } else { model.settings.serverURL = endpoint.text ?? "" }
         model.token = token.text ?? ""
+    }
+
+    @objc private func chooseDestination(_ sender: UIButton) {
+        view.endEditing(true)
+        let alert = UIAlertController(title: "上传位置", message: nil, preferredStyle: .actionSheet)
+        for (title, kind) in [("WebDAV / NAS", UploadDestination.webDAV), ("Linux 接收端", .receiver)] {
+            alert.addAction(UIAlertAction(title: title, style: .default) { _ in
+                guard !self.model.locked, self.model.uploader.pendingSessions == 0 else { return }
+                self.model.settings.uploadDestination = kind
+            })
+        }
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.popoverPresentationController?.sourceView = sender
+        alert.popoverPresentationController?.sourceRect = sender.bounds
+        present(alert, animated: true)
     }
     @objc private func changeFocus() { model.settings.automaticFocus = focus.isOn }
     @objc private func changeExposure() { model.settings.exposure = (exposure.value * 4).rounded() / 4 }

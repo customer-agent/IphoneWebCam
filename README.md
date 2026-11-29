@@ -1,8 +1,10 @@
-# LAN Camera：旧款 iPhone → Linux 录像
+# LAN Camera：旧款 iPhone → NAS / Linux 录像
 
-这是一个 **iOS 原生 Swift 工程 + Linux 接收服务的开发版本**。手机采集后置摄像头视频，约每 2 秒上传一个 H.264 MP4 小片段；Linux 按设置合并成较长的 MP4 文件。可以控制实际曝光补偿、镜头对焦、帧率和定时录停。
+这是一个 **iOS 原生 Swift 录像 App 的开发版本**。手机采集后置摄像头视频，可选择直接上传完整 MP4 到 WebDAV / NAS，或使用配套 Linux 接收端合并视频片段。可以控制实际曝光补偿、镜头对焦、帧率和定时录停。
 
-**编译与测试：** 仓库包含 macOS/Xcode 自动构建、11 个 iOS 单元测试、3 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
+**直接连接 NAS：** 在“设置 → 上传位置”选择“WebDAV / NAS”，填写已有目录地址、用户名和密码，测试通过后即可录像。WebDAV 模式无需部署本项目的 Linux 接收端。每约 1 分钟生成一个完整 MP4；停止时也会上传最后的短视频。设置方法和兼容范围见 [WEBDAV.md](WEBDAV.md)。
+
+**编译与测试：** 仓库包含 macOS/Xcode 自动构建、21 个 iOS 单元测试、4 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
 
 **2026-11-28 实测结果：** [GitHub Actions 运行 #7](https://github.com/customer-agent/IphoneWebCam/actions/runs/46101672238) 全部通过：11 个 iOS 单元测试、2 个 UI 测试、9 个 Linux 接收端测试、5 个部署/沙盒脚本测试，共 27 项。验证提交为 `afdc6fef00dee8b40354f8288f5abc5d2bcde4ac`。
 
@@ -30,17 +32,17 @@ Base44 项目尚未验证页面、录像或上传实现，也未接入本仓库�
 | 项目 | 本工程的行为 |
 |---|---|
 | 摄像头权限 | 首次使用请求后置摄像头权限，不请求麦克风权限 |
-| 实时性 | 连续采集、约 2 秒一个独立 MP4 小片段，再上传；属于准实时分片传输，不是零延迟 RTSP/WebRTC 直播 |
+| 实时性 | Linux 模式约每 2 秒上传片段；WebDAV 模式在约 1 分钟的文件完成后上传；不是 RTSP/WebRTC 直播 |
 | 画面明暗 | −2～+2 EV 曝光补偿，实际值按设备范围限制，作用于保存的画面 |
 | 对焦 | 连续自动对焦，或 0～1 手动镜头位置；不是以米为单位的焦距 |
 | 帧率 | 10 / 15 / 24 / 30 fps，启动时检查硬件是否支持 |
 | 分辨率 | 720p / 1080p，固定竖屏、后置广角摄像头 |
 | 码率 | 目标 1～8 Mbps，实际码率由编码器和画面决定 |
 | 录制/休息 | 录制 1～120 分钟，休息 0～120 分钟；休息为 0 时持续录像 |
-| 文件时长 | 约 1 / 5 / 10 / 30 / 60 分钟一个 MP4；停止时保存最后的短文件 |
+| 文件时长 | Linux：约 1 / 5 / 10 / 30 / 60 分钟；WebDAV 首版固定约 1 分钟；停止时保存最后的短文件 |
 | 断网 | 保留待传片段，1～30 秒退避重试；已确认的分片不重复保存 |
-| 手机缓存 | 上限约 250 MiB，或手机剩余空间不足 256 MiB 时停录，保留待传数据 |
-| 接收端满盘 | 默认停止接收、不删除旧录像；可在服务器显式启用循环覆盖 |
+| 手机缓存 | 达到约 250 MiB 或剩余空间不足 256 MiB 时停录；WebDAV 合成期间会额外占用一个成片大小的空间，已完成片段保留至远端确认 |
+| 接收端满盘 | WebDAV 返回 507 时停录并保留缓存，不删除 NAS 旧录像；Linux 可在服务器显式启用循环覆盖 |
 | 音频 | 当前版本无音频 |
 | 参数生效 | 先停录、修改参数、再启动；录制期间不能修改 |
 | 后台/锁屏 | 会停止录像，回到前台后手动重新开始；不承诺后台录像 |
@@ -98,7 +100,7 @@ python3 run.py
 4. 把 Bundle Identifier 从 `com.example.LANCam` 改成你的唯一标识，例如 `com.yourname.LANCam`。
 5. 用 USB 连接 iPhone，在手机上信任此 Mac，在 Xcode 顶部选择这台手机，点击 Run。
 6. 根据 Xcode 和手机提示完成设备信任/签名设置。个人开发签名有有效期限制；长期使用需要管理签名续期。这里不包含你的签名证书、描述文件或已签名安装包。
-7. 打开 App，填写 Linux 地址与 `setup.py` 打印的令牌，点“保存设置并测试连接”，允许局域网访问。
+7. 打开 App，在设置中选择 WebDAV / NAS 并按 [WEBDAV.md](WEBDAV.md) 填写目录和账号；或选择 Linux 接收端，填写地址与 `setup.py` 打印的令牌。点“保存设置并测试连接”，允许局域网访问。
 8. 设好画面参数和录停计划，点“开始录像并上传”，允许摄像头访问。
 
 在 Mac 上也可先做不签名的编译检查：
@@ -181,7 +183,7 @@ GitHub Actions 的 Linux 任务执行 `python3 -m unittest discover -s linux -v`
 
 ## 协议与实现文件
 
-每个请求使用 `Authorization: Bearer <CAMERA_TOKEN>`，令牌不放在 URL 中。Linux 只需要信任手机，接收端没有依赖 Base44 的云函数。
+Linux 接收端模式的每个请求使用 `Authorization: Bearer <CAMERA_TOKEN>`，令牌不放在 URL 中。Linux 只需要信任手机，接收端没有依赖 Base44 的云函数。
 
 | API | 用途 |
 |---|---|
@@ -193,6 +195,8 @@ GitHub Actions 的 Linux 任务执行 `python3 -m unittest discover -s linux -v`
 | `GET /api/recordings` | 最近 100 个会话及文件路径 |
 
 手机的 `AVAssetWriter` 每约 2 秒结束一个短 MP4；在完成回调前不上传该文件。接收端使用 FFprobe 检查格式，按序持久化并确认，最终用 FFmpeg 无重编码合并。此方案不把多个普通 MP4 直接按字节拼接。
+
+WebDAV 模式使用 `MovieAssembler.swift` 在手机上用 AVFoundation 无重编码合成为 MP4；`WebDAV.swift` 负责临时文件上传、大小核对和不覆盖重命名。密码仅保存在钥匙串，未确认的视频不会从手机删除。
 
 主要源文件：`CameraEngine.swift` 负责采集、相机参数与录停；`Uploader.swift` 负责确认、重试和合并状态；`Models.swift` 负责参数、钥匙串和本地缓存；`linux/server.py` 负责接收、容量保护和合并。
 

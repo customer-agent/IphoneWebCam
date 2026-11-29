@@ -28,9 +28,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>录制后置摄像头画面，并将录像发送到你指定的局域网 Linux 接收端。</string>
+	<string>录制后置摄像头画面，并将录像发送到你指定的接收端或 WebDAV 存储。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>连接你指定的局域网 Linux 主机，发送录像并检查存储空间。</string>
+	<string>连接你指定的局域网接收端或 NAS，发送录像并测试连接。</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

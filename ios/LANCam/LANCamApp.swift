@@ -18,6 +18,26 @@ final class LANCamApp: UIResponder, UIApplicationDelegate {
         let data = try Data(contentsOf: file)
         try FileManager.default.removeItem(at: file)
         let value = try JSONSerialization.jsonObject(with: data) as? [String: String]
+        if value?["destination"] == "webdav" {
+            guard Spool.shared.sessions().isEmpty,
+                  let endpoint = value?["server_url"], let username = value?["username"],
+                  let password = value?["password"], !password.isEmpty else {
+                throw CameraFailure.message("WebDAV 测试配置缺少信息，或待传队列尚未清空")
+            }
+            _ = try webDAVURL(endpoint)
+            var settings = CameraSettings.load()
+            let target = WebDAVDestination(url: endpoint, username: username)
+            settings.webDAV = target
+            settings.uploadDestination = .webDAV
+            try settings.validateDestination(pending: [])
+            try Credential.save(password, account: target.credentialAccount)
+            settings.save()
+            Task {
+                do { try await uploader.checkWebDAV(target, password: password) }
+                catch { uploader.message = "WebDAV 测试配置已导入，连接失败：\(error.localizedDescription)" }
+            }
+            return
+        }
         guard let endpoint = value?["server_url"], let rawToken = value?["token"] else {
             throw CameraFailure.message("测试配置缺少地址或令牌")
         }
@@ -25,6 +45,8 @@ final class LANCamApp: UIResponder, UIApplicationDelegate {
         let token = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard token.count >= 24 else { throw CameraFailure.message("测试令牌至少 24 个字符") }
         var settings = CameraSettings.load()
+        guard Spool.shared.sessions().isEmpty else { throw CameraFailure.message("待传队列清空后再导入测试连接") }
+        settings.uploadDestination = .receiver
         settings.serverURL = endpoint
         try Credential.save(token)
         settings.save()

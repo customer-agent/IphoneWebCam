@@ -4,6 +4,21 @@ final class LANCamUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    func testWebDAVSelectionShowsNativeCredentialFields() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        let destination = app.buttons["upload-destination"].firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 10))
+        destination.tap()
+        app.buttons["WebDAV / NAS"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["webdav-username"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["webdav-password"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["receiver-token"].firstMatch.exists)
+        XCTAssertTrue(destination.label.contains("WebDAV"))
+    }
+
+    @MainActor
     private func openPage(_ name: String, id: String, in app: XCUIApplication) {
         // iOS 27.1+ presents Duo tabs in a vertical system toolbar.
         // Query the accessible button without assuming a bottom TabBar container.
