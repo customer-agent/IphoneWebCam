@@ -30,9 +30,22 @@ final class LANCamUITests: XCTestCase {
     @MainActor
     private func scrollForward(_ app: XCUIApplication, page: String = "settings-page") {
         let table = app.tables[page].firstMatch
-        let start = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.68))
-        let end = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        // Drag in the inset-grouped table gutter. A UIButton can consume a
+        // gesture that starts in the middle of the list on iOS 18 / iPhone SE.
+        let start = table.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.78))
+        let end = table.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.32))
         start.press(forDuration: 0.1, thenDragTo: end)
+    }
+
+    @MainActor
+    private func visibleButton(_ id: String, in app: XCUIApplication) -> XCUIElement? {
+        // During a split-view transition, the old compact controller may still
+        // exist with an empty/off-screen frame. Do not ask XCTest to hit-test it.
+        app.buttons.matching(identifier: id).allElementsBoundByIndex.first { element in
+            let frame = element.frame
+            return !frame.isEmpty && !frame.isNull && !frame.isInfinite &&
+                frame.intersects(app.frame) && element.isHittable
+        }
     }
 
     @MainActor
@@ -90,7 +103,7 @@ final class LANCamUITests: XCTestCase {
             if fps.exists && fps.isHittable { break }
             scrollForward(app)
         }
-        XCTAssertTrue(fps.isHittable)
+        XCTAssertTrue(fps.isHittable, app.debugDescription)
         fps.tap()
         let choice = app.buttons["24"].firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 3))
@@ -100,12 +113,15 @@ final class LANCamUITests: XCTestCase {
         openPage("录像", id: "recording-page", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let start = app.buttons["start-recording"].firstMatch
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.frame.width > app.frame.height
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 10), .completed)
         for _ in 0..<8 {
-            if start.exists && start.isHittable { break }
+            if visibleButton("start-recording", in: app) != nil { break }
             scrollForward(app, page: "recording-page")
         }
-        XCTAssertTrue(start.isHittable)
+        XCTAssertNotNil(visibleButton("start-recording", in: app), app.debugDescription)
         XCUIDevice.shared.orientation = .portrait
         openPage("设置", id: "settings-page", in: app)
         for _ in 0..<12 {
