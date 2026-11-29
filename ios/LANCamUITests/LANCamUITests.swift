@@ -57,9 +57,28 @@ final class LANCamUITests: XCTestCase {
     private func openPage(_ name: String, id: String, in app: XCUIApplication) {
         // iOS 27.1+ presents Duo tabs in a vertical system toolbar.
         // Query the accessible button without assuming a bottom TabBar container.
-        let tab = app.buttons[name].firstMatch
-        if tab.exists && tab.isHittable { tab.tap() }
-        XCTAssertTrue(app.tables[id].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        let pageIsVisible = {
+            app.tables.matching(identifier: id).allElementsBoundByIndex.contains { page in
+                let frame = page.frame
+                return !frame.isEmpty && !frame.isNull && !frame.isInfinite &&
+                    frame.intersects(app.frame) && page.isHittable
+            }
+        }
+        // Rotation can temporarily make the tab unhittable. Wait for navigation
+        // to become possible instead of silently skipping the tap. In a wide
+        // split view the requested page can already be visible without a tab.
+        var tab: XCUIElement?
+        let navigationReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if pageIsVisible() { return true }
+            tab = self.visibleButton(name, in: app)
+            return tab != nil
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [navigationReady], timeout: 30), .completed)
+        tab?.tap()
+        let pageReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            pageIsVisible()
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [pageReady], timeout: 30), .completed)
     }
 
     @MainActor
@@ -151,7 +170,7 @@ final class LANCamUITests: XCTestCase {
         openPage("录像", id: "recording-page", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             // A foldable or multitasking window can stay portrait-shaped after
             // device rotation. Wait for a real page layout, not an aspect ratio.
             app.tables.matching(identifier: "recording-page").allElementsBoundByIndex.contains {

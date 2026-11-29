@@ -36,17 +36,17 @@ Base44 项目尚未验证页面、录像或上传实现，也未接入本仓库�
 | 项目 | 本工程的行为 |
 |---|---|
 | 摄像头权限 | 首次使用请求后置摄像头权限，不请求麦克风权限 |
-| 实时性 | Linux 模式约每 2 秒上传片段；WebDAV / SMB 模式在约 1 分钟的文件完成后上传；不是 RTSP/WebRTC 直播 |
+| 实时性 | Linux 模式约每 2 秒上传片段；WebDAV / SMB / SFTP 模式在约 1 分钟的文件完成后上传；不是 RTSP/WebRTC 直播 |
 | 画面明暗 | −2～+2 EV 曝光补偿，实际值按设备范围限制，作用于保存的画面 |
 | 对焦 | 连续自动对焦，或 0～1 手动镜头位置；不是以米为单位的焦距 |
 | 帧率 | 10 / 15 / 24 / 30 fps，启动时检查硬件是否支持 |
 | 分辨率 | 720p / 1080p，固定竖屏、后置广角摄像头 |
 | 码率 | 目标 1～8 Mbps，实际码率由编码器和画面决定 |
 | 录制/休息 | 录制 1～120 分钟，休息 0～120 分钟；休息为 0 时持续录像 |
-| 文件时长 | Linux：约 1 / 5 / 10 / 30 / 60 分钟；WebDAV / SMB 固定约 1 分钟；停止时保存最后的短文件 |
+| 文件时长 | Linux：约 1 / 5 / 10 / 30 / 60 分钟；WebDAV / SMB / SFTP 固定约 1 分钟；停止时保存最后的短文件 |
 | 断网 | 保留待传片段，1～30 秒退避重试；已确认的分片不重复保存 |
-| 手机缓存 | 达到约 250 MiB 或剩余空间不足 256 MiB 时停录；WebDAV / SMB 合成期间会额外占用一个成片大小的空间，已完成片段保留至远端确认 |
-| 接收端满盘 | WebDAV 返回 507、SMB 返回空间或配额不足时停录并保留缓存，不删除 NAS 旧录像；Linux 可在服务器显式启用循环覆盖 |
+| 手机缓存 | 达到约 250 MiB 或剩余空间不足 256 MiB 时停录；WebDAV / SMB / SFTP 合成期间会额外占用一个成片大小的空间，已完成片段保留至远端确认 |
+| 接收端满盘 | WebDAV 返回 507、SMB / SFTP 返回空间或配额不足时停录并保留缓存，不删除 NAS 旧录像；Linux 可在服务器显式启用循环覆盖 |
 | 音频 | 当前版本无音频 |
 | 参数生效 | 先停录、修改参数、再启动；录制期间不能修改 |
 | 后台/锁屏 | 会停止录像，回到前台后手动重新开始；不承诺后台录像 |
@@ -99,17 +99,18 @@ python3 run.py
 ## 2. 在 iPhone 安装原生 App
 
 1. 准备一台 Mac，安装 Xcode，并在 Xcode 中添加你的 Apple 账号。iOS 13.6 真机的设备支持与应用最低系统版本是两件事；新版 Xcode 可能缺少旧系统设备支持，详见 `IOS-TESTING.md`。
-2. 在 Mac 克隆或下载本仓库，双击 `ios/LANCam.xcodeproj`。
+2. 在 Mac 克隆或下载本仓库，在仓库根目录运行 `python3 scripts/prepare_native_dependencies.py` 准备固定版本依赖，再双击 `ios/LANCam.xcodeproj`。
 3. 选择 `LANCam` target → `Signing & Capabilities`，勾选自动签名，在 `Team` 中选择你的账号。
 4. 把 Bundle Identifier 从 `com.example.LANCam` 改成你的唯一标识，例如 `com.yourname.LANCam`。
 5. 用 USB 连接 iPhone，在手机上信任此 Mac，在 Xcode 顶部选择这台手机，点击 Run。
 6. 根据 Xcode 和手机提示完成设备信任/签名设置。个人开发签名有有效期限制；长期使用需要管理签名续期。这里不包含你的签名证书、描述文件或已签名安装包。
-7. 打开 App，在设置中选择 SMB / 电脑共享并按 [SMB.md](SMB.md) 配置；或选择 WebDAV / NAS 并按 [WEBDAV.md](WEBDAV.md) 填写目录和账号；或选择 Linux 接收端，填写地址与 `setup.py` 打印的令牌。点“保存设置并测试连接”，允许局域网访问。
+7. 打开 App，在设置中选择 SFTP / SSH 并按 [SFTP.md](SFTP.md) 填写目录、账号并核对主机指纹；或选择 SMB / 电脑共享并按 [SMB.md](SMB.md) 配置；或选择 WebDAV / NAS 并按 [WEBDAV.md](WEBDAV.md) 填写目录和账号；或选择 Linux 接收端，填写地址与 `setup.py` 打印的令牌。点“保存设置并测试连接”，允许局域网访问。
 8. 设好画面参数和录停计划，点“开始录像并上传”，允许摄像头访问。
 
 在 Mac 上也可先做不签名的编译检查：
 
 ```bash
+python3 scripts/prepare_native_dependencies.py
 xcodebuild -project ios/LANCam.xcodeproj -scheme LANCam \
   -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
