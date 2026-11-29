@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from verify_native_runtime import verify_native_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,6 +44,7 @@ def main():
         parser.error('ios-deploy is required; install it with brew install ios-deploy.')
     if args.developer_image:
         subprocess.run(['ideviceimagemounter', '-u', args.udid, 'mount', str(args.developer_image.resolve())], check=True)
+    subprocess.run([sys.executable, str(ROOT / 'scripts' / 'prepare_native_dependencies.py')], check=True)
     output = ROOT / 'build' / 'physical-device'
     output.mkdir(parents=True, exist_ok=True)
     log = output / 'build.log'
@@ -52,7 +54,7 @@ def main():
         '-destination', 'platform=iOS,id=' + args.udid,
         '-derivedDataPath', str(output / 'DerivedData'),
         '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration',
-        'DEVELOPMENT_TEAM=' + args.team, 'PRODUCT_BUNDLE_IDENTIFIER=' + args.bundle_id, 'build',
+        'DEVELOPMENT_TEAM=' + args.team, 'LANCAM_BUNDLE_ID=' + args.bundle_id, 'build',
     ]
     print('Building for the connected phone. Build log: ' + str(log), flush=True)
     with log.open('w') as stream:
@@ -62,6 +64,7 @@ def main():
         print('\n'.join(line for line in lines if 'error:' in line or 'warning:' in line))
         raise RuntimeError('Signing/build failed; see ' + str(log))
     app = output / 'DerivedData' / 'Build' / 'Products' / 'Debug-iphoneos' / 'LANCam.app'
+    verify_native_runtime(app)
     info = plistlib.loads((app / 'Info.plist').read_bytes())
     if info['CFBundleIdentifier'] != args.bundle_id:
         raise RuntimeError('Built bundle ID differs from requested bundle ID.')

@@ -18,6 +18,26 @@ final class LANCamApp: UIResponder, UIApplicationDelegate {
         let data = try Data(contentsOf: file)
         try FileManager.default.removeItem(at: file)
         let value = try JSONSerialization.jsonObject(with: data) as? [String: String]
+        if value?["destination"] == "smb" {
+            guard Spool.shared.sessions().isEmpty,
+                  let endpoint = value?["server_url"], let username = value?["username"],
+                  let password = value?["password"], !password.isEmpty else {
+                throw CameraFailure.message("SMB 测试配置缺少信息，或待传队列尚未清空")
+            }
+            let target = SMBDestination(url: endpoint, username: username, domain: value?["domain"] ?? "",
+                                        encrypted: value?["encrypted"] == "true")
+            try target.validate()
+            var settings = CameraSettings.load()
+            settings.smb = target
+            settings.uploadDestination = .smb
+            try Credential.save(password, account: target.credentialAccount)
+            settings.save()
+            Task {
+                do { try await uploader.checkSMB(target, password: password) }
+                catch { uploader.message = "SMB 测试配置已导入，连接失败：\(error.localizedDescription)" }
+            }
+            return
+        }
         if value?["destination"] == "webdav" {
             guard Spool.shared.sessions().isEmpty,
                   let endpoint = value?["server_url"], let username = value?["username"],

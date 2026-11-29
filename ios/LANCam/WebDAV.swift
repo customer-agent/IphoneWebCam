@@ -1,6 +1,6 @@
 import Foundation
 
-enum UploadDestination: String, Codable { case receiver, webDAV }
+enum UploadDestination: String, Codable { case receiver, webDAV, smb }
 
 struct WebDAVDestination: Codable, Equatable {
     var id = UUID().uuidString.lowercased()
@@ -10,7 +10,7 @@ struct WebDAVDestination: Codable, Equatable {
 }
 
 func webDAVURL(_ raw: String) throws -> URL {
-    guard var components = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+    guard var components = destinationComponents(raw),
           components.query == nil, components.fragment == nil,
           components.user == nil, components.password == nil,
           !components.path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }) else {

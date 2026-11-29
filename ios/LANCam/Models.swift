@@ -15,25 +15,41 @@ struct CameraSettings: Codable {
     // Optional fields preserve settings saved by releases before WebDAV.
     var uploadDestination: UploadDestination?
     var webDAV: WebDAVDestination?
+    var smb: SMBDestination?
 
+    var destinationName: String {
+        switch uploadDestination ?? .receiver {
+        case .receiver: return "Linux 接收端"
+        case .webDAV: return "WebDAV / NAS"
+        case .smb: return "SMB / 电脑共享"
+        }
+    }
     var usesWebDAV: Bool { uploadDestination == .webDAV }
-    var effectiveFileMinutes: Int { usesWebDAV ? 1 : fileMinutes }
-    var destinationURL: String { usesWebDAV ? (webDAV?.url ?? "") : serverURL }
+    var usesSMB: Bool { uploadDestination == .smb }
+    var usesCompleteFiles: Bool { usesWebDAV || usesSMB }
+    var effectiveFileMinutes: Int { usesCompleteFiles ? 1 : fileMinutes }
+    var destinationURL: String { usesSMB ? (smb?.url ?? "") : (usesWebDAV ? (webDAV?.url ?? "") : serverURL) }
 
     func validateDestination(pending: [SessionInfo]) throws {
-        if usesWebDAV {
+        if usesSMB {
+            guard let target = smb else { throw CameraFailure.message("请填写 SMB 设置") }
+            try target.validate()
+            guard pending.allSatisfy({ $0.smb == target && $0.webDAV == nil }) else {
+                throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
+            }
+        } else if usesWebDAV {
             guard let target = webDAV else { throw CameraFailure.message("请填写 WebDAV 设置") }
             _ = try webDAVURL(target.url)
             guard !target.username.isEmpty, !target.username.contains(":"),
                   target.username.rangeOfCharacter(from: .newlines) == nil else {
                 throw CameraFailure.message("请输入 WebDAV 用户名，不能包含冒号或换行")
             }
-            guard pending.allSatisfy({ $0.webDAV == target }) else {
+            guard pending.allSatisfy({ $0.webDAV == target && $0.smb == nil }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         } else {
             _ = try receiverURL(serverURL)
-            guard pending.allSatisfy({ $0.webDAV == nil && $0.endpoint == serverURL }) else {
+            guard pending.allSatisfy({ $0.webDAV == nil && $0.smb == nil && $0.endpoint == serverURL }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         }
@@ -91,6 +107,15 @@ enum Credential {
     }
 }
 
+// iOS 13 Foundation does not automatically encode Unicode URL paths. Keep
+// existing escapes and URI delimiters intact, then validate decoded components.
+func destinationComponents(_ raw: String) -> URLComponents? {
+    let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%")
+    guard let encoded = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        .addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+    return URLComponents(string: encoded)
+}
+
 func receiverURL(_ raw: String) throws -> URL {
     guard let components = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
           let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
@@ -128,6 +153,7 @@ struct SessionInfo: Codable {
     let fps: Int
     // A queue item keeps its original target; passwords live only in Keychain.
     var webDAV: WebDAVDestination? = nil
+    var smb: SMBDestination? = nil
 
     var payload: [String: Any] {
         ["width": width, "height": height, "fps": fps,

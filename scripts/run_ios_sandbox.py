@@ -9,6 +9,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from verify_native_runtime import verify_native_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "build" / "reports"
@@ -85,6 +86,7 @@ def build():
          "-sdk", "iphoneos", "-destination", "generic/platform=iOS",
          "-derivedDataPath", str(ROOT / "build" / "device"),
          "CODE_SIGNING_ALLOWED=NO"] + deployment_settings() + ["build"], "device-build.log")
+    verify_native_runtime(ROOT / "build/device/Build/Products/Release-iphoneos/LANCam.app")
 
 
 def test(status):
@@ -131,6 +133,7 @@ def main():
         if sys.platform != "darwin":
             status["status"] = "environment_unavailable"
             raise RuntimeError("This host is not macOS. Xcode compilation and iOS tests were NOT executed.")
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare_native_dependencies.py")], check=True)
         xcode = query("xcodebuild", "-version")
         status["xcode"] = xcode.strip()
         status["deployment_target_override"] = os.environ.get("LANCAM_DEPLOYMENT_TARGET")

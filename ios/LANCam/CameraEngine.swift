@@ -219,7 +219,8 @@ final class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSa
                     let info = SessionInfo(id: UUID().uuidString.lowercased(), endpoint: settings.destinationURL,
                                            startedAt: ISO8601DateFormatter().string(from: Date()),
                                            width: width, height: height, fps: settings.fps,
-                                           webDAV: settings.usesWebDAV ? settings.webDAV : nil)
+                                           webDAV: settings.usesWebDAV ? settings.webDAV : nil,
+                                           smb: settings.usesSMB ? settings.smb : nil)
                     try Spool.shared.create(info)
                     group = RecordingGroup(info, start: timestamp)
                 }

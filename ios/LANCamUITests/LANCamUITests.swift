@@ -19,6 +19,24 @@ final class LANCamUITests: XCTestCase {
     }
 
     @MainActor
+    func testSMBSelectionShowsNativeCredentialFields() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        app.buttons["upload-destination"].firstMatch.tap()
+        app.buttons["SMB / 电脑共享"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["smb-username"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["smb-password"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["receiver-token"].firstMatch.exists)
+        let domain = app.textFields["smb-domain"].firstMatch
+        for _ in 0..<8 {
+            if domain.exists && domain.isHittable { break }
+            scrollForward(app)
+        }
+        XCTAssertTrue(domain.isHittable)
+    }
+
+    @MainActor
     private func openPage(_ name: String, id: String, in app: XCUIApplication) {
         // iOS 27.1+ presents Duo tabs in a vertical system toolbar.
         // Query the accessible button without assuming a bottom TabBar container.
@@ -113,7 +131,7 @@ final class LANCamUITests: XCTestCase {
         openPage("录像", id: "recording-page", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             // A foldable or multitasking window can stay portrait-shaped after
             // device rotation. Wait for a real page layout, not an aspect ratio.
             app.tables.matching(identifier: "recording-page").allElementsBoundByIndex.contains {
