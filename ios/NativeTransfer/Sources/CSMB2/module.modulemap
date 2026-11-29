@@ -1,0 +1,4 @@
+module CSMB2 {
+    header "LANCamSMB.h"
+    export *
+}

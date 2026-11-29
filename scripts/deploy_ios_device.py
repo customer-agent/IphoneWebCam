@@ -43,6 +43,7 @@ def main():
         parser.error('ios-deploy is required; install it with brew install ios-deploy.')
     if args.developer_image:
         subprocess.run(['ideviceimagemounter', '-u', args.udid, 'mount', str(args.developer_image.resolve())], check=True)
+    subprocess.run([sys.executable, str(ROOT / 'scripts' / 'prepare_native_dependencies.py')], check=True)
     output = ROOT / 'build' / 'physical-device'
     output.mkdir(parents=True, exist_ok=True)
     log = output / 'build.log'

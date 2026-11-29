@@ -131,6 +131,7 @@ def main():
         if sys.platform != "darwin":
             status["status"] = "environment_unavailable"
             raise RuntimeError("This host is not macOS. Xcode compilation and iOS tests were NOT executed.")
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "prepare_native_dependencies.py")], check=True)
         xcode = query("xcodebuild", "-version")
         status["xcode"] = xcode.strip()
         status["deployment_target_override"] = os.environ.get("LANCAM_DEPLOYMENT_TARGET")

@@ -9,6 +9,7 @@ final class CameraUIModel: ObservableObject {
     @Published var settings = CameraSettings.load()
     @Published var token = Credential.load()
     @Published var webDAVPassword = ""
+    @Published var smbPassword = ""
     @Published var checking = false
     @Published var error = ""
     private var observations = Set<AnyCancellable>()
@@ -18,6 +19,8 @@ final class CameraUIModel: ObservableObject {
     init(camera: CameraEngine, uploader: Uploader) {
         self.camera = camera
         self.uploader = uploader
+        if settings.smb == nil { settings.smb = SMBDestination() }
+        if let target = settings.smb { smbPassword = Credential.load(account: target.credentialAccount) }
         if settings.webDAV == nil { settings.webDAV = WebDAVDestination() }
         if let target = settings.webDAV { webDAVPassword = Credential.load(account: target.credentialAccount) }
         error = Spool.shared.recoveryError
@@ -42,7 +45,12 @@ final class CameraUIModel: ObservableObject {
         defer { checking = false }
         do {
             try settings.validateDestination(pending: Spool.shared.sessions())
-            if settings.usesWebDAV, let target = settings.webDAV {
+            if settings.usesSMB, let target = settings.smb {
+                guard !smbPassword.isEmpty else { throw CameraFailure.message("请填写 SMB 密码") }
+                try Credential.save(smbPassword, account: target.credentialAccount)
+                settings.save()
+                try await uploader.checkSMB(target, password: smbPassword)
+            } else if settings.usesWebDAV, let target = settings.webDAV {
                 guard !webDAVPassword.isEmpty else { throw CameraFailure.message("请填写 WebDAV 密码或应用专用密码") }
                 try Credential.save(webDAVPassword, account: target.credentialAccount)
                 settings.save()
@@ -301,10 +309,13 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     private let token = UITextField()
     private let username = UITextField()
     private let password = UITextField()
+    private let domain = UITextField()
+    private let encryption = UISwitch()
     private var destinationButton: UIButton!
     private var connectionCells: [UITableViewCell] = []
     private var webDAVCells: [UITableViewCell] = []
-    private var lastDestination: Bool?
+    private var smbCells: [UITableViewCell] = []
+    private var lastDestination: UploadDestination?
     private let focus = UISwitch()
     private let exposure = UISlider()
     private let lens = UISlider()
@@ -336,6 +347,10 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         configureField(username, placeholder: "NAS 用户名", id: "webdav-username")
         configureField(password, placeholder: "密码或应用专用密码", id: "webdav-password")
         password.isSecureTextEntry = true
+        configureField(domain, placeholder: "可留空；例如 WORKGROUP", id: "smb-domain")
+        encryption.accessibilityIdentifier = "smb-encryption"
+        encryption.accessibilityLabel = "SMB 3 加密"
+        encryption.addTarget(self, action: #selector(changeEncryption), for: .valueChanged)
         destinationButton = Self.button("", id: "upload-destination", target: self, action: #selector(chooseDestination))
         checkButton = Self.button("保存设置并测试连接", id: "test-connection", target: self, action: #selector(checkConnection))
         resolutionButton = Self.button("", id: "resolution", target: self, action: #selector(chooseResolution))
@@ -359,9 +374,12 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         let endpointCell = Self.cell([Self.label("服务器／目录地址", style: .caption1), endpoint])
         let checkCell = Self.cell([checkButton])
         connectionCells = [destinationCell, endpointCell, Self.cell([Self.label("连接令牌", style: .caption1), token]), checkCell]
-        webDAVCells = [destinationCell, endpointCell,
-                      Self.cell([Self.label("用户名", style: .caption1), username]),
-                      Self.cell([Self.label("密码", style: .caption1), password]), checkCell]
+        let credentials = [Self.cell([Self.label("用户名", style: .caption1), username]),
+                           Self.cell([Self.label("密码", style: .caption1), password])]
+        webDAVCells = [destinationCell, endpointCell] + credentials + [checkCell]
+        smbCells = [destinationCell, endpointCell] + credentials + [
+            Self.cell([Self.label("域", style: .caption1), domain]),
+            Self.cell([Self.label("SMB 3 加密"), encryption]), checkCell]
         sections = [
             Section(title: "上传位置", cells: [], footer: nil),
             Section(title: "画面参数", cells: [], footer: nil),
@@ -369,10 +387,10 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
                     footer: "休息设为 0 即持续录像。休息时摄像头关闭、上传继续。停录时保留不足指定时长的最后一段。参数在下一次开始时生效。"),
             Section(title: "建议设置",
                     cells: [Self.cell([Self.label("旧款 iPhone 建议从 720p / 15 fps / 2 Mbps 开始，约 21.6 GB/天。当前只录视频，无音频。", style: .caption1),
-                                      Self.label("WebDAV 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
+                                      Self.label("WebDAV / SMB 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
                     footer: nil)
         ]
-        controls = [destinationButton, endpoint, token, username, password, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
+        controls = [destinationButton, endpoint, token, username, password, domain, encryption, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
         render()
     }
 
@@ -414,10 +432,14 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         let settings = model.settings
         if !endpoint.isFirstResponder { endpoint.text = settings.destinationURL }
         if !token.isFirstResponder { token.text = model.token }
-        if !username.isFirstResponder { username.text = settings.webDAV?.username }
-        if !password.isFirstResponder { password.text = model.webDAVPassword }
-        endpoint.placeholder = settings.usesWebDAV ? "https://nas.local:5006/video/" : "http://192.168.1.10:8080"
-        destinationButton.setTitle(settings.usesWebDAV ? "上传到：WebDAV / NAS" : "上传到：Linux 接收端", for: .normal)
+        if !username.isFirstResponder { username.text = settings.usesSMB ? settings.smb?.username : settings.webDAV?.username }
+        if !password.isFirstResponder { password.text = settings.usesSMB ? model.smbPassword : model.webDAVPassword }
+        if !domain.isFirstResponder { domain.text = settings.smb?.domain }
+        encryption.isOn = settings.smb?.encrypted ?? false
+        username.accessibilityIdentifier = settings.usesSMB ? "smb-username" : "webdav-username"
+        password.accessibilityIdentifier = settings.usesSMB ? "smb-password" : "webdav-password"
+        endpoint.placeholder = settings.usesSMB ? "smb://192.168.1.10/video/" : (settings.usesWebDAV ? "https://nas.local:5006/video/" : "http://192.168.1.10:8080")
+        destinationButton.setTitle("上传到：" + settings.destinationName, for: .normal)
         focus.isOn = settings.automaticFocus
         exposure.value = settings.exposure
         lens.value = settings.lensPosition
@@ -426,7 +448,7 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         rest.value = Double(settings.restMinutes)
         resolutionButton.setTitle("分辨率：\(settings.resolution)p", for: .normal)
         fpsButton.setTitle("目标帧率：\(settings.fps) fps", for: .normal)
-        fileButton.setTitle("单个保存文件：约 \(settings.effectiveFileMinutes) 分钟" + (settings.usesWebDAV ? "（WebDAV）" : ""), for: .normal)
+        fileButton.setTitle("单个保存文件：约 \(settings.effectiveFileMinutes) 分钟" + (settings.usesCompleteFiles ? "（完整 MP4）" : ""), for: .normal)
         bitrateLabel.text = "目标码率：\(settings.bitrateMbps) Mbps"
         exposureLabel.text = String(format: "曝光补偿：%+.2f EV", settings.exposure)
         lensLabel.text = String(format: "镜头位置：%.2f", settings.lensPosition)
@@ -436,12 +458,16 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         endpoint.isEnabled = !model.locked && model.uploader.pendingSessions == 0
         destinationButton.isEnabled = endpoint.isEnabled
         username.isEnabled = endpoint.isEnabled
-        fileButton.isEnabled = !model.locked && !settings.usesWebDAV
+        domain.isEnabled = endpoint.isEnabled
+        encryption.isEnabled = endpoint.isEnabled
+        fileButton.isEnabled = !model.locked && !settings.usesCompleteFiles
         checkButton.setTitle(model.checking ? "正在连接…" : "保存设置并测试连接", for: .normal)
-        if lastDestination != settings.usesWebDAV {
-            lastDestination = settings.usesWebDAV
-            sections[0] = Section(title: "上传位置", cells: settings.usesWebDAV ? webDAVCells : connectionCells,
-                footer: settings.usesWebDAV
+        if lastDestination != (settings.uploadDestination ?? .receiver) {
+            lastDestination = settings.uploadDestination ?? .receiver
+            sections[0] = Section(title: "上传位置", cells: settings.usesSMB ? smbCells : (settings.usesWebDAV ? webDAVCells : connectionCells),
+                footer: settings.usesSMB
+                    ? "填写共享名称和已创建的目录，例如 smb://192.168.1.10/video/录像/。支持 SMB 2/3，要求服务器支持签名。不启用加密时仅限局域网 IP 或 .local 地址；开启加密需要 SMB 3。密码保存在本机钥匙串。"
+                    : settings.usesWebDAV
                     ? "填写已创建的 WebDAV 目录。支持用户名／密码登录，密码保存在本机钥匙串。推荐可信 HTTPS；局域网 HTTP 未加密。测试会检查读写和重命名权限。待传队列清空后才能切换位置或账号。"
                     : "HTTP 仅限局域网，传输未加密；也支持可信证书的 HTTPS。令牌保存在本机钥匙串。待传队列清空前不能切换位置。")
             tableView.reloadData()
@@ -456,7 +482,12 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     }
 
     @objc private func editFields() {
-        if model.settings.usesWebDAV {
+        if model.settings.usesSMB {
+            model.settings.smb?.url = endpoint.text ?? ""
+            model.settings.smb?.username = username.text ?? ""
+            model.settings.smb?.domain = domain.text ?? ""
+            model.smbPassword = password.text ?? ""
+        } else if model.settings.usesWebDAV {
             model.settings.webDAV?.url = endpoint.text ?? ""
             model.settings.webDAV?.username = username.text ?? ""
             model.webDAVPassword = password.text ?? ""
@@ -467,7 +498,7 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     @objc private func chooseDestination(_ sender: UIButton) {
         view.endEditing(true)
         let alert = UIAlertController(title: "上传位置", message: nil, preferredStyle: .actionSheet)
-        for (title, kind) in [("WebDAV / NAS", UploadDestination.webDAV), ("Linux 接收端", .receiver)] {
+        for (title, kind) in [("WebDAV / NAS", UploadDestination.webDAV), ("SMB / 电脑共享", .smb), ("Linux 接收端", .receiver)] {
             alert.addAction(UIAlertAction(title: title, style: .default) { _ in
                 guard !self.model.locked, self.model.uploader.pendingSessions == 0 else { return }
                 self.model.settings.uploadDestination = kind
@@ -478,6 +509,7 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         alert.popoverPresentationController?.sourceRect = sender.bounds
         present(alert, animated: true)
     }
+    @objc private func changeEncryption() { model.settings.smb?.encrypted = encryption.isOn }
     @objc private func changeFocus() { model.settings.automaticFocus = focus.isOn }
     @objc private func changeExposure() { model.settings.exposure = (exposure.value * 4).rounded() / 4 }
     @objc private func changeLens() { model.settings.lensPosition = (lens.value * 100).rounded() / 100 }
