@@ -113,10 +113,14 @@ final class LANCamUITests: XCTestCase {
         openPage("录像", id: "recording-page", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            app.frame.width > app.frame.height
+        let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            // A foldable or multitasking window can stay portrait-shaped after
+            // device rotation. Wait for a real page layout, not an aspect ratio.
+            app.tables.matching(identifier: "recording-page").allElementsBoundByIndex.contains {
+                !$0.frame.isEmpty && $0.frame.intersects(app.frame)
+            }
         }, object: app)
-        XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 10), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [layout], timeout: 10), .completed)
         for _ in 0..<8 {
             if visibleButton("start-recording", in: app) != nil { break }
             scrollForward(app, page: "recording-page")
