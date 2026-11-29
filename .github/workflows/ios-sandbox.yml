@@ -2,7 +2,7 @@ name: iOS sandbox
 
 "on":
   pull_request:
-    branches: [main]
+    branches: [main, 'codex/**']
   workflow_dispatch:
 
 permissions:
