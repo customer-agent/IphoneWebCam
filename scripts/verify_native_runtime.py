@@ -11,6 +11,13 @@ from pathlib import Path
 def verify_native_runtime(app):
     app = Path(app)
     info = plistlib.loads((app / "Info.plist").read_bytes())
+    identifiers = {info["CFBundleIdentifier"]}
+    for framework in (app / "Frameworks").glob("*.framework"):
+        metadata = plistlib.loads((framework / "Info.plist").read_bytes())
+        identifier = metadata["CFBundleIdentifier"]
+        if identifier in identifiers:
+            raise RuntimeError("Duplicate embedded bundle identifier: " + identifier)
+        identifiers.add(identifier)
     pending = [app / info["CFBundleExecutable"]]
     checked = set()
     while pending:

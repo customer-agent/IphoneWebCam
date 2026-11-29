@@ -54,7 +54,7 @@ def main():
         '-destination', 'platform=iOS,id=' + args.udid,
         '-derivedDataPath', str(output / 'DerivedData'),
         '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration',
-        'DEVELOPMENT_TEAM=' + args.team, 'PRODUCT_BUNDLE_IDENTIFIER=' + args.bundle_id, 'build',
+        'DEVELOPMENT_TEAM=' + args.team, 'LANCAM_BUNDLE_ID=' + args.bundle_id, 'build',
     ]
     print('Building for the connected phone. Build log: ' + str(log), flush=True)
     with log.open('w') as stream:
