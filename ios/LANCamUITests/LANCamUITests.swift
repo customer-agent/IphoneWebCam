@@ -114,7 +114,10 @@ final class LANCamUITests: XCTestCase {
         XCTAssertTrue(focus.isHittable)
         if focus.value as? String == "1" { focus.tap() }
         let switchedOff = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: focus)
-        XCTAssertEqual(XCTWaiter.wait(for: [switchedOff], timeout: 5), .completed)
+        // Hosted simulators can spend several seconds on one accessibility
+        // snapshot after the table reloads. Allow another poll while still
+        // requiring the switch to be off before using the manual lens slider.
+        XCTAssertEqual(XCTWaiter.wait(for: [switchedOff], timeout: 30), .completed)
         let lens = app.sliders["lens-position"].firstMatch
         for _ in 0..<6 {
             if lens.waitForExistence(timeout: 1) && lens.isHittable { break }
