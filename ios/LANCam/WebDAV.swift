@@ -1,6 +1,6 @@
 import Foundation
 
-enum UploadDestination: String, Codable { case receiver, webDAV, smb }
+enum UploadDestination: String, Codable { case receiver, webDAV, smb, sftp }
 
 struct WebDAVDestination: Codable, Equatable {
     var id = UUID().uuidString.lowercased()

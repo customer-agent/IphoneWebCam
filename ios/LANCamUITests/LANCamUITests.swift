@@ -4,6 +4,23 @@ final class LANCamUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    func testSFTPSelectionShowsPasswordAndHostTrustControls() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        let destination = app.buttons["upload-destination"].firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 10))
+        destination.tap()
+        app.buttons["SFTP / SSH"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["sftp-username"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["sftp-password"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["receiver-token"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["sftp-host-fingerprint"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["sftp-forget-host"].firstMatch.isEnabled)
+        XCTAssertTrue(destination.label.contains("SFTP"))
+    }
+
+    @MainActor
     func testWebDAVSelectionShowsNativeCredentialFields() throws {
         let app = XCUIApplication()
         app.launch()

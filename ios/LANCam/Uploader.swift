@@ -16,17 +16,20 @@ final class Uploader: ObservableObject {
     private let webDAVSession: URLSession
     private let password: (String) -> String
     private let smbUpload: (SMBDestination, String, URL, SessionInfo) async throws -> Void
+    private let sftpUpload: (SFTPDestination, String, URL, SessionInfo) async throws -> Void
     private let assemble: (SessionInfo, Spool) async throws -> URL
 
     init(spool: Spool = .shared, session: URLSession? = nil, webDAVSession: URLSession? = nil,
          password: @escaping (String) -> String = { Credential.load(account: $0) },
          smbUpload: @escaping (SMBDestination, String, URL, SessionInfo) async throws -> Void = { try await SMBClient(target: $0, password: $1).upload($2, info: $3) },
+         sftpUpload: @escaping (SFTPDestination, String, URL, SessionInfo) async throws -> Void = { try await SFTPClient(target: $0, password: $1).upload($2, info: $3) },
          assemble: @escaping (SessionInfo, Spool) async throws -> URL = { try await MovieAssembler.prepare($0, spool: $1) }) {
         self.spool = spool
         self.session = session ?? Self.makeSession()
         self.webDAVSession = webDAVSession ?? WebDAVClient.makeSession()
         self.password = password
         self.smbUpload = smbUpload
+        self.sftpUpload = sftpUpload
         self.assemble = assemble
         pendingSessions = spool.sessions().count
     }
@@ -91,6 +94,14 @@ final class Uploader: ObservableObject {
         message = "SMB 连接成功，读写、校验和重命名已通过测试"
     }
 
+    func checkSFTP(_ target: SFTPDestination, password: String) async throws {
+        freeGB = nil
+        connected = false
+        try await SFTPClient(target: target, password: password).check()
+        connected = true
+        message = "SFTP 连接成功，读写、校验和重命名已通过测试"
+    }
+
     private func request(base: URL, path: String, method: String,
                          json: [String: Any]? = nil, file: URL? = nil) async throws -> [String: Any] {
         var request = URLRequest(url: base.appendingPathComponent(path))
@@ -125,6 +136,29 @@ final class Uploader: ObservableObject {
         let pending = spool.sessions()
         pendingSessions = pending.count
         guard let info = pending.first else { return false }
+        if let target = info.sftp {
+            guard spool.closed(info.id) != nil else {
+                message = "SFTP：正在录制，文件完成后自动上传（约 1 分钟一个 MP4）"
+                return false
+            }
+            let secret = password(target.credentialAccount)
+            guard !secret.isEmpty else { throw CameraFailure.message("请在设置中填写该 SFTP 账号的密码以继续补传") }
+            message = "正在合成完整 MP4，原片段已保留"
+            let file = try await assemble(info, spool)
+            message = "正在上传完整 MP4 到 SFTP 目录"
+            do { try await sftpUpload(target, secret, file, info) }
+            catch {
+                if (error as? FileShareFailure)?.isStorageFull == true { onStorageFull?() }
+                throw error
+            }
+            try Task.checkCancellation()
+            try spool.remove(info.id)
+            pendingSessions = spool.sessions().count
+            queuedMB = Double(spool.usedBytes) / 1024 / 1024
+            connected = true
+            message = "完整 MP4 已保存至 SFTP 目录，文件大小已核对"
+            return true
+        }
         if let target = info.smb {
             guard spool.closed(info.id) != nil else {
                 message = "SMB：正在录制，文件完成后自动上传（约 1 分钟一个 MP4）"

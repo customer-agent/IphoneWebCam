@@ -16,25 +16,34 @@ struct CameraSettings: Codable {
     var uploadDestination: UploadDestination?
     var webDAV: WebDAVDestination?
     var smb: SMBDestination?
+    var sftp: SFTPDestination?
 
     var destinationName: String {
         switch uploadDestination ?? .receiver {
         case .receiver: return "Linux 接收端"
         case .webDAV: return "WebDAV / NAS"
         case .smb: return "SMB / 电脑共享"
+        case .sftp: return "SFTP / SSH"
         }
     }
     var usesWebDAV: Bool { uploadDestination == .webDAV }
     var usesSMB: Bool { uploadDestination == .smb }
-    var usesCompleteFiles: Bool { usesWebDAV || usesSMB }
+    var usesSFTP: Bool { uploadDestination == .sftp }
+    var usesCompleteFiles: Bool { usesWebDAV || usesSMB || usesSFTP }
     var effectiveFileMinutes: Int { usesCompleteFiles ? 1 : fileMinutes }
-    var destinationURL: String { usesSMB ? (smb?.url ?? "") : (usesWebDAV ? (webDAV?.url ?? "") : serverURL) }
+    var destinationURL: String { usesSFTP ? (sftp?.url ?? "") : usesSMB ? (smb?.url ?? "") : (usesWebDAV ? (webDAV?.url ?? "") : serverURL) }
 
     func validateDestination(pending: [SessionInfo]) throws {
-        if usesSMB {
+        if usesSFTP {
+            guard let target = sftp else { throw CameraFailure.message("请填写 SFTP 设置") }
+            try target.validate()
+            guard pending.allSatisfy({ $0.sftp == target && $0.smb == nil && $0.webDAV == nil }) else {
+                throw CameraFailure.message("请等待待传队列清空后再切换上传位置、账号或服务器指纹")
+            }
+        } else if usesSMB {
             guard let target = smb else { throw CameraFailure.message("请填写 SMB 设置") }
             try target.validate()
-            guard pending.allSatisfy({ $0.smb == target && $0.webDAV == nil }) else {
+            guard pending.allSatisfy({ $0.smb == target && $0.webDAV == nil && $0.sftp == nil }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         } else if usesWebDAV {
@@ -44,12 +53,12 @@ struct CameraSettings: Codable {
                   target.username.rangeOfCharacter(from: .newlines) == nil else {
                 throw CameraFailure.message("请输入 WebDAV 用户名，不能包含冒号或换行")
             }
-            guard pending.allSatisfy({ $0.webDAV == target && $0.smb == nil }) else {
+            guard pending.allSatisfy({ $0.webDAV == target && $0.smb == nil && $0.sftp == nil }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         } else {
             _ = try receiverURL(serverURL)
-            guard pending.allSatisfy({ $0.webDAV == nil && $0.smb == nil && $0.endpoint == serverURL }) else {
+            guard pending.allSatisfy({ $0.webDAV == nil && $0.smb == nil && $0.sftp == nil && $0.endpoint == serverURL }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         }
@@ -154,6 +163,7 @@ struct SessionInfo: Codable {
     // A queue item keeps its original target; passwords live only in Keychain.
     var webDAV: WebDAVDestination? = nil
     var smb: SMBDestination? = nil
+    var sftp: SFTPDestination? = nil
 
     var payload: [String: Any] {
         ["width": width, "height": height, "fps": fps,

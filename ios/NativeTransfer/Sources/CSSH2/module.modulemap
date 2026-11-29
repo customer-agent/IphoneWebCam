@@ -1,0 +1,4 @@
+module CSSH2 {
+    umbrella header "LANCamSSH.h"
+    export *
+}

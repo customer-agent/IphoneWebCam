@@ -1,12 +1,14 @@
 # LAN Camera：旧款 iPhone → NAS / Linux 录像
 
-这是一个 **iOS 原生 Swift 录像 App 的开发版本**。手机采集后置摄像头视频，可选择直接上传完整 MP4 到 WebDAV / NAS 或 SMB 共享，或使用配套 Linux 接收端合并视频片段。可以控制实际曝光补偿、镜头对焦、帧率和定时录停。
+这是一个 **iOS 原生 Swift 录像 App 的开发版本**。手机采集后置摄像头视频，可选择直接上传完整 MP4 到 WebDAV / NAS、SMB 共享或 SFTP 目录，或使用配套 Linux 接收端合并视频片段。可以控制实际曝光补偿、镜头对焦、帧率和定时录停。
+
+**SFTP / SSH：** 填写 SFTP 目录、账号和密码，首次连接核对服务器指纹。密码在主机身份验证后发送，设置和验证范围见 [SFTP.md](SFTP.md)。
 
 **SMB / 电脑共享：** 选择“SMB / 电脑共享”，填写共享地址、账号和密码；支持 SMB 2/3 签名和可选的 SMB 3 加密。无需专用 Linux 接收端，设置及验证范围见 [SMB.md](SMB.md)。
 
 **直接连接 NAS：** 在“设置 → 上传位置”选择“WebDAV / NAS”，填写已有目录地址、用户名和密码，测试通过后即可录像。WebDAV 模式无需部署本项目的 Linux 接收端。每约 1 分钟生成一个完整 MP4；停止时也会上传最后的短视频。设置方法和兼容范围见 [WEBDAV.md](WEBDAV.md)。
 
-**编译与测试：** 仓库包含 macOS/Xcode 自动构建、21 个 iOS 单元测试、4 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
+**编译与测试：** 仓库包含 macOS/Xcode 自动构建、34 个 iOS 单元测试、6 个模拟器 UI 测试及 9 个 Linux 接收端测试。实际运行结果见 [VALIDATION.json](VALIDATION.json) 和 [Actions](https://github.com/customer-agent/IphoneWebCam/actions)。执行方式与测试范围见 [IOS-TESTING.md](IOS-TESTING.md)。
 
 **2026-11-28 实测结果：** [GitHub Actions 运行 #7](https://github.com/customer-agent/IphoneWebCam/actions/runs/46101672238) 全部通过：11 个 iOS 单元测试、2 个 UI 测试、9 个 Linux 接收端测试、5 个部署/沙盒脚本测试，共 27 项。验证提交为 `afdc6fef00dee8b40354f8288f5abc5d2bcde4ac`。
 
