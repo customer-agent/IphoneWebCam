@@ -18,6 +18,25 @@ final class LANCamApp: UIResponder, UIApplicationDelegate {
         let data = try Data(contentsOf: file)
         try FileManager.default.removeItem(at: file)
         let value = try JSONSerialization.jsonObject(with: data) as? [String: String]
+        if value?["destination"] == "sftp" {
+            guard Spool.shared.sessions().isEmpty,
+                  let endpoint = value?["server_url"], let username = value?["username"],
+                  let password = value?["password"], !password.isEmpty,
+                  let fingerprint = value?["host_key_sha256"] else {
+                throw CameraFailure.message("SFTP 测试配置缺少信息，或待传队列尚未清空")
+            }
+            let target = SFTPDestination(url: endpoint, username: username, hostKeySHA256: fingerprint)
+            try target.validate()
+            var settings = CameraSettings.load()
+            settings.sftp = target; settings.uploadDestination = .sftp
+            try Credential.save(password, account: target.credentialAccount)
+            settings.save()
+            Task {
+                do { try await uploader.checkSFTP(target, password: password) }
+                catch { uploader.message = "SFTP 测试配置已导入，连接失败：\(error.localizedDescription)" }
+            }
+            return
+        }
         if value?["destination"] == "smb" {
             guard Spool.shared.sessions().isEmpty,
                   let endpoint = value?["server_url"], let username = value?["username"],

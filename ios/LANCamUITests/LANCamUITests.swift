@@ -4,6 +4,23 @@ final class LANCamUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    func testSFTPSelectionShowsPasswordAndHostTrustControls() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        let destination = app.buttons["upload-destination"].firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 10))
+        destination.tap()
+        app.buttons["SFTP / SSH"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["sftp-username"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.secureTextFields["sftp-password"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["receiver-token"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["sftp-host-fingerprint"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["sftp-forget-host"].firstMatch.isEnabled)
+        XCTAssertTrue(destination.label.contains("SFTP"))
+    }
+
+    @MainActor
     func testWebDAVSelectionShowsNativeCredentialFields() throws {
         let app = XCUIApplication()
         app.launch()
@@ -40,9 +57,28 @@ final class LANCamUITests: XCTestCase {
     private func openPage(_ name: String, id: String, in app: XCUIApplication) {
         // iOS 27.1+ presents Duo tabs in a vertical system toolbar.
         // Query the accessible button without assuming a bottom TabBar container.
-        let tab = app.buttons[name].firstMatch
-        if tab.exists && tab.isHittable { tab.tap() }
-        XCTAssertTrue(app.tables[id].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        let pageIsVisible = {
+            app.tables.matching(identifier: id).allElementsBoundByIndex.contains { page in
+                let frame = page.frame
+                return !frame.isEmpty && !frame.isNull && !frame.isInfinite &&
+                    frame.intersects(app.frame) && page.isHittable
+            }
+        }
+        // Rotation can temporarily make the tab unhittable. Wait for navigation
+        // to become possible instead of silently skipping the tap. In a wide
+        // split view the requested page can already be visible without a tab.
+        var tab: XCUIElement?
+        let navigationReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            if pageIsVisible() { return true }
+            tab = self.visibleButton(name, in: app)
+            return tab != nil
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [navigationReady], timeout: 30), .completed)
+        tab?.tap()
+        let pageReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            pageIsVisible()
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [pageReady], timeout: 30), .completed)
     }
 
     @MainActor
@@ -97,7 +133,10 @@ final class LANCamUITests: XCTestCase {
         XCTAssertTrue(focus.isHittable)
         if focus.value as? String == "1" { focus.tap() }
         let switchedOff = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "0"), object: focus)
-        XCTAssertEqual(XCTWaiter.wait(for: [switchedOff], timeout: 5), .completed)
+        // Hosted simulators can spend several seconds on one accessibility
+        // snapshot after the table reloads. Allow another poll while still
+        // requiring the switch to be off before using the manual lens slider.
+        XCTAssertEqual(XCTWaiter.wait(for: [switchedOff], timeout: 30), .completed)
         let lens = app.sliders["lens-position"].firstMatch
         for _ in 0..<6 {
             if lens.waitForExistence(timeout: 1) && lens.isHittable { break }
@@ -131,7 +170,7 @@ final class LANCamUITests: XCTestCase {
         openPage("录像", id: "recording-page", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        let layout = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             // A foldable or multitasking window can stay portrait-shaped after
             // device rotation. Wait for a real page layout, not an aspect ratio.
             app.tables.matching(identifier: "recording-page").allElementsBoundByIndex.contains {

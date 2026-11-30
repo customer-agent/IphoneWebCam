@@ -10,6 +10,8 @@ final class CameraUIModel: ObservableObject {
     @Published var token = Credential.load()
     @Published var webDAVPassword = ""
     @Published var smbPassword = ""
+    @Published var sftpPassword = ""
+    @Published var pendingSFTPHostKey: SFTPHostKeyChallenge?
     @Published var checking = false
     @Published var error = ""
     private var observations = Set<AnyCancellable>()
@@ -19,6 +21,8 @@ final class CameraUIModel: ObservableObject {
     init(camera: CameraEngine, uploader: Uploader) {
         self.camera = camera
         self.uploader = uploader
+        if settings.sftp == nil { settings.sftp = SFTPDestination() }
+        if let target = settings.sftp { sftpPassword = Credential.load(account: target.credentialAccount) }
         if settings.smb == nil { settings.smb = SMBDestination() }
         if let target = settings.smb { smbPassword = Credential.load(account: target.credentialAccount) }
         if settings.webDAV == nil { settings.webDAV = WebDAVDestination() }
@@ -42,10 +46,16 @@ final class CameraUIModel: ObservableObject {
         guard !locked else { return false }
         checking = true
         error = ""
+        pendingSFTPHostKey = nil
         defer { checking = false }
         do {
             try settings.validateDestination(pending: Spool.shared.sessions())
-            if settings.usesSMB, let target = settings.smb {
+            if settings.usesSFTP, let target = settings.sftp {
+                guard !sftpPassword.isEmpty else { throw CameraFailure.message("请填写 SFTP 密码") }
+                try Credential.save(sftpPassword, account: target.credentialAccount)
+                settings.save()
+                try await uploader.checkSFTP(target, password: sftpPassword)
+            } else if settings.usesSMB, let target = settings.smb {
                 guard !smbPassword.isEmpty else { throw CameraFailure.message("请填写 SMB 密码") }
                 try Credential.save(smbPassword, account: target.credentialAccount)
                 settings.save()
@@ -67,10 +77,24 @@ final class CameraUIModel: ObservableObject {
             }
             if startRecording { camera.start(settings) }
             return true
+        } catch let challenge as SFTPHostKeyChallenge {
+            if !startRecording { pendingSFTPHostKey = challenge }
+            error = challenge.localizedDescription
+            return false
         } catch {
             self.error = error.localizedDescription
             return false
         }
+    }
+
+    func trustSFTPHost(_ challenge: SFTPHostKeyChallenge) async -> Bool {
+        guard !locked, settings.usesSFTP, settings.sftp == challenge.target,
+              Spool.shared.sessions().isEmpty else {
+            error = "连接设置或待传队列已改变，请重新测试连接"; return false
+        }
+        settings.sftp?.hostKeySHA256 = challenge.fingerprint
+        settings.save()
+        return await connect(startRecording: false)
     }
 }
 
@@ -315,6 +339,9 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     private var connectionCells: [UITableViewCell] = []
     private var webDAVCells: [UITableViewCell] = []
     private var smbCells: [UITableViewCell] = []
+    private var sftpCells: [UITableViewCell] = []
+    private let fingerprint = CameraFormController.label(style: .caption1)
+    private var forgetHostButton: UIButton!
     private var lastDestination: UploadDestination?
     private let focus = UISwitch()
     private let exposure = UISlider()
@@ -353,6 +380,8 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         encryption.addTarget(self, action: #selector(changeEncryption), for: .valueChanged)
         destinationButton = Self.button("", id: "upload-destination", target: self, action: #selector(chooseDestination))
         checkButton = Self.button("保存设置并测试连接", id: "test-connection", target: self, action: #selector(checkConnection))
+        forgetHostButton = Self.button("重新核对服务器指纹", id: "sftp-forget-host", target: self, action: #selector(forgetHost))
+        fingerprint.accessibilityIdentifier = "sftp-host-fingerprint"
         resolutionButton = Self.button("", id: "resolution", target: self, action: #selector(chooseResolution))
         fpsButton = Self.button("", id: "frame-rate", target: self, action: #selector(chooseFPS))
         fileButton = Self.button("", id: "file-length", target: self, action: #selector(chooseFileLength))
@@ -377,6 +406,8 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         let credentials = [Self.cell([Self.label("用户名", style: .caption1), username]),
                            Self.cell([Self.label("密码", style: .caption1), password])]
         webDAVCells = [destinationCell, endpointCell] + credentials + [checkCell]
+        sftpCells = [destinationCell, endpointCell] + credentials + [
+            Self.cell([fingerprint, forgetHostButton]), checkCell]
         smbCells = [destinationCell, endpointCell] + credentials + [
             Self.cell([Self.label("域", style: .caption1), domain]),
             Self.cell([Self.label("SMB 3 加密"), encryption]), checkCell]
@@ -387,10 +418,10 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
                     footer: "休息设为 0 即持续录像。休息时摄像头关闭、上传继续。停录时保留不足指定时长的最后一段。参数在下一次开始时生效。"),
             Section(title: "建议设置",
                     cells: [Self.cell([Self.label("旧款 iPhone 建议从 720p / 15 fps / 2 Mbps 开始，约 21.6 GB/天。当前只录视频，无音频。", style: .caption1),
-                                      Self.label("WebDAV / SMB 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
+                                      Self.label("WebDAV / SMB / SFTP 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
                     footer: nil)
         ]
-        controls = [destinationButton, endpoint, token, username, password, domain, encryption, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
+        controls = [destinationButton, endpoint, token, username, password, domain, encryption, forgetHostButton, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
         render()
     }
 
@@ -432,13 +463,14 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         let settings = model.settings
         if !endpoint.isFirstResponder { endpoint.text = settings.destinationURL }
         if !token.isFirstResponder { token.text = model.token }
-        if !username.isFirstResponder { username.text = settings.usesSMB ? settings.smb?.username : settings.webDAV?.username }
-        if !password.isFirstResponder { password.text = settings.usesSMB ? model.smbPassword : model.webDAVPassword }
+        if !username.isFirstResponder { username.text = settings.usesSFTP ? settings.sftp?.username : (settings.usesSMB ? settings.smb?.username : settings.webDAV?.username) }
+        if !password.isFirstResponder { password.text = settings.usesSFTP ? model.sftpPassword : (settings.usesSMB ? model.smbPassword : model.webDAVPassword) }
         if !domain.isFirstResponder { domain.text = settings.smb?.domain }
         encryption.isOn = settings.smb?.encrypted ?? false
-        username.accessibilityIdentifier = settings.usesSMB ? "smb-username" : "webdav-username"
-        password.accessibilityIdentifier = settings.usesSMB ? "smb-password" : "webdav-password"
-        endpoint.placeholder = settings.usesSMB ? "smb://192.168.1.10/video/" : (settings.usesWebDAV ? "https://nas.local:5006/video/" : "http://192.168.1.10:8080")
+        username.accessibilityIdentifier = settings.usesSFTP ? "sftp-username" : (settings.usesSMB ? "smb-username" : "webdav-username")
+        password.accessibilityIdentifier = settings.usesSFTP ? "sftp-password" : (settings.usesSMB ? "smb-password" : "webdav-password")
+        fingerprint.text = settings.sftp?.hostKeySHA256.map { "已信任服务器指纹：\n" + $0 } ?? "尚未信任服务器；测试连接时请核对指纹"
+        endpoint.placeholder = settings.usesSFTP ? "sftp://192.168.1.10:22/video/" : settings.usesSMB ? "smb://192.168.1.10/video/" : (settings.usesWebDAV ? "https://nas.local:5006/video/" : "http://192.168.1.10:8080")
         destinationButton.setTitle("上传到：" + settings.destinationName, for: .normal)
         focus.isOn = settings.automaticFocus
         exposure.value = settings.exposure
@@ -460,12 +492,15 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         username.isEnabled = endpoint.isEnabled
         domain.isEnabled = endpoint.isEnabled
         encryption.isEnabled = endpoint.isEnabled
+        forgetHostButton.isEnabled = endpoint.isEnabled && settings.sftp?.hostKeySHA256 != nil
         fileButton.isEnabled = !model.locked && !settings.usesCompleteFiles
         checkButton.setTitle(model.checking ? "正在连接…" : "保存设置并测试连接", for: .normal)
         if lastDestination != (settings.uploadDestination ?? .receiver) {
             lastDestination = settings.uploadDestination ?? .receiver
-            sections[0] = Section(title: "上传位置", cells: settings.usesSMB ? smbCells : (settings.usesWebDAV ? webDAVCells : connectionCells),
-                footer: settings.usesSMB
+            sections[0] = Section(title: "上传位置", cells: settings.usesSFTP ? sftpCells : (settings.usesSMB ? smbCells : (settings.usesWebDAV ? webDAVCells : connectionCells)),
+                footer: settings.usesSFTP
+                    ? "填写 SFTP 登录后可见的绝对目录路径，目录需要预先创建。支持密码登录，首次连接需与服务器管理员核对主机指纹；指纹改变时会停止连接。密码保存在本机钥匙串。"
+                    : settings.usesSMB
                     ? "填写共享名称和已创建的目录，例如 smb://192.168.1.10/video/录像/。支持 SMB 2/3，要求服务器支持签名。不启用加密时仅限局域网 IP 或 .local 地址；开启加密需要 SMB 3。密码保存在本机钥匙串。"
                     : settings.usesWebDAV
                     ? "填写已创建的 WebDAV 目录。支持用户名／密码登录，密码保存在本机钥匙串。推荐可信 HTTPS；局域网 HTTP 未加密。测试会检查读写和重命名权限。待传队列清空后才能切换位置或账号。"
@@ -482,7 +517,13 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     }
 
     @objc private func editFields() {
-        if model.settings.usesSMB {
+        if model.settings.usesSFTP {
+            let changedURL = model.settings.sftp?.url != (endpoint.text ?? "")
+            model.settings.sftp?.url = endpoint.text ?? ""
+            model.settings.sftp?.username = username.text ?? ""
+            if changedURL { model.settings.sftp?.hostKeySHA256 = nil }
+            model.sftpPassword = password.text ?? ""
+        } else if model.settings.usesSMB {
             model.settings.smb?.url = endpoint.text ?? ""
             model.settings.smb?.username = username.text ?? ""
             model.settings.smb?.domain = domain.text ?? ""
@@ -498,7 +539,7 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     @objc private func chooseDestination(_ sender: UIButton) {
         view.endEditing(true)
         let alert = UIAlertController(title: "上传位置", message: nil, preferredStyle: .actionSheet)
-        for (title, kind) in [("WebDAV / NAS", UploadDestination.webDAV), ("SMB / 电脑共享", .smb), ("Linux 接收端", .receiver)] {
+        for (title, kind) in [("WebDAV / NAS", UploadDestination.webDAV), ("SMB / 电脑共享", .smb), ("SFTP / SSH", .sftp), ("Linux 接收端", .receiver)] {
             alert.addAction(UIAlertAction(title: title, style: .default) { _ in
                 guard !self.model.locked, self.model.uploader.pendingSessions == 0 else { return }
                 self.model.settings.uploadDestination = kind
@@ -522,11 +563,43 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         Task {
             let ok = await model.connect(startRecording: false)
             guard view.window != nil, presentedViewController == nil else { return }
-            let alert = UIAlertController(title: ok ? "连接成功" : "连接未完成",
-                                          message: ok ? model.uploader.message : model.error, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "好", style: .default))
-            present(alert, animated: true)
+            if let challenge = model.pendingSFTPHostKey {
+                let host = (try? SFTPAddress(challenge.target.url).identity) ?? challenge.target.url
+                let alert = UIAlertController(title: "核对 SFTP 服务器指纹",
+                    message: host + "\n\n" + challenge.fingerprint + "\n\n请与 NAS 或服务器管理员提供的指纹核对。一致后才会发送登录密码。",
+                    preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in self.model.pendingSFTPHostKey = nil })
+                alert.addAction(UIAlertAction(title: "一致，信任并连接", style: .default) { _ in
+                    Task {
+                        let trusted = await self.model.trustSFTPHost(challenge)
+                        self.showConnectionResult(trusted)
+                    }
+                })
+                present(alert, animated: true)
+            } else { showConnectionResult(ok) }
         }
+    }
+
+    private func showConnectionResult(_ ok: Bool) {
+        guard view.window != nil, presentedViewController == nil else { return }
+        let alert = UIAlertController(title: ok ? "连接成功" : "连接未完成",
+                                      message: ok ? model.uploader.message : model.error, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
+    }
+
+    @objc private func forgetHost() {
+        guard !model.locked, model.uploader.pendingSessions == 0 else { return }
+        let alert = UIAlertController(title: "重新核对服务器指纹？",
+            message: "仅在已确认服务器更换或重装后使用。下一次连接需要重新核对指纹。", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: "重新核对", style: .destructive) { _ in
+            guard !self.model.locked, Spool.shared.sessions().isEmpty else { return }
+            self.model.settings.sftp?.hostKeySHA256 = nil
+            self.model.pendingSFTPHostKey = nil
+            self.model.settings.save()
+        })
+        present(alert, animated: true)
     }
 
     private func choose(_ title: String, values: [Int], current: Int, sender: UIButton, apply: @escaping (Int) -> Void) {
