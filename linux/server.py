@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ from urllib.parse import urlsplit
 MAX_CHUNK = 16 * 1024 * 1024
 MAX_CHUNKS = 4000
 ID = r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+LOGGER = logging.getLogger("lancam.receiver")
 
 
 class APIError(Exception):
@@ -277,8 +279,13 @@ class Receiver:
                 self.db.commit()
                 shutil.rmtree(directory, ignore_errors=True)
         except Exception as e:
+            # Exception messages can contain local paths or subprocess arguments.
+            # Keep a useful error category without persisting private details.
+            category = type(e).__name__
+            LOGGER.error("finalize_failed error_type=%s", category)
             with self.lock:
-                self.db.execute("UPDATE sessions SET state='error',error=? WHERE id=?", (str(e), sid))
+                self.db.execute("UPDATE sessions SET state='error',error=? WHERE id=?",
+                                (f"Finalization failed ({category}); original chunks are retained", sid))
                 self.db.commit()
         finally:
             if tmp:
@@ -314,6 +321,11 @@ class Handler(BaseHTTPRequestHandler):
         return self.server.app
 
     def respond(self, status, value):
+        # Do not log client IPs, paths, IDs, headers, bodies or raw exceptions.
+        if status >= 400:
+            LOGGER.warning("request_failed status=%d", status)
+        else:
+            LOGGER.debug("request_completed status=%d", status)
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -382,6 +394,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True
         except Exception:
+            LOGGER.error("request_internal_error")
             self.respond(500, {"error": "Receiver error; uploaded source files are retained"})
 
     do_GET = handle_request
@@ -389,8 +402,14 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
+class ReceiverHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # The standard server prints a traceback and the client's address.
+        LOGGER.error("request_connection_error")
+
+
 def make_server(app, host="0.0.0.0", port=8080):
-    httpd = ThreadingHTTPServer((host, port), Handler)
+    httpd = ReceiverHTTPServer((host, port), Handler)
     httpd.app = app
     httpd.daemon_threads = True
     return httpd
@@ -401,7 +420,11 @@ def main():
     parser.add_argument("--storage", default=os.environ.get("STORAGE_ROOT", "/data"))
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"),
+                        default="INFO", help="Local diagnostics; never includes request contents")
     args = parser.parse_args()
+    logging.basicConfig(level=args.log_level,
+                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
     for binary in ("ffmpeg", "ffprobe"):
         if not shutil.which(binary):
             parser.error(f"Install {binary} before starting the receiver")
@@ -409,7 +432,7 @@ def main():
                    quota=float(os.environ.get("MAX_STORAGE_GB", "1600")) * 1e9,
                    min_free=float(os.environ.get("MIN_FREE_GB", "50")) * 1e9,
                    delete_oldest=os.environ.get("DELETE_OLDEST", "false").lower() == "true")
-    print(f"LANCam listening on {args.host}:{args.port}; storage: {app.root}", flush=True)
+    LOGGER.info("receiver_started port=%d", args.port)
     make_server(app, args.host, args.port).serve_forever()
 
 

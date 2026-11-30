@@ -11,3 +11,23 @@ __pycache__/
 *.mobileprovision
 ios/NativeTransfer/Vendor/
 ios/NativeTransfer/.build/
+
+# Local credentials, signing, recordings and diagnostics
+.env.*
+!.env.example
+.private/
+*.log
+*.xcarchive/
+*.ipa
+*.p8
+*.pem
+*.key
+*.cer
+*.mp4
+*.mov
+LANCamTestConnection.json
+connection.json
+host-key*
+recordings/
+incoming/
+index.sqlite3*

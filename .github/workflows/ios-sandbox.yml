@@ -26,18 +26,22 @@ jobs:
       IOS_SIMULATOR_VERSION: "18.5"
       IOS_SIMULATOR_BOOT_TIMEOUT: "420"
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build iPhone binary without signing
         run: python3 scripts/run_ios_sandbox.py --stage build
+      - name: Preserve matching project and native dependency sources
+        run: |
+          git archive --format=zip --output=build/reports/LANCam-project-source.zip HEAD
+          tar -czf build/reports/LANCam-native-sources.tar.gz -C build dependencies
       - name: Package unsigned device app for local signing
         run: ditto -c -k --sequesterRsrc --keepParent build/device/Build/Products/Release-iphoneos/LANCam.app build/reports/LANCam-unsigned.zip
       - name: Run isolated iOS unit and UI tests
         run: python3 scripts/run_ios_sandbox.py --stage test
       - name: Preserve build logs, screenshots and XCTest results
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ios-build-and-tests
           path: build/reports/
@@ -49,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install FFmpeg
@@ -63,7 +67,7 @@ jobs:
           python3 -m unittest discover -s linux -v 2>&1 | tee build/reports/linux-tests.log
       - name: Preserve receiver test log
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: linux-tests
           path: build/reports/*tests.log

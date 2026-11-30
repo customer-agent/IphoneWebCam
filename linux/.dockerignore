@@ -1,0 +1,5 @@
+# Only these files are needed to build the receiver image.
+# In particular, never send .env, local videos or signing files to Docker.
+**
+!Dockerfile
+!server.py

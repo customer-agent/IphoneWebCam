@@ -35,18 +35,22 @@ jobs:
       IOS_TEST_APPEARANCE: ${{ matrix.appearance }}
       IOS_SIMULATOR_BOOT_TIMEOUT: "420"
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build modern iOS 15+ artifact with the current SDK
         run: python3 scripts/run_ios_sandbox.py --stage build
+      - name: Preserve matching project and native dependency sources
+        run: |
+          git archive --format=zip --output=build/reports/LANCam-project-source.zip HEAD
+          tar -czf build/reports/LANCam-native-sources.tar.gz -C build dependencies
       - name: Package unsigned modern device app for local signing
         run: ditto -c -k --sequesterRsrc --keepParent build/device/Build/Products/Release-iphoneos/LANCam.app build/reports/LANCam-unsigned.zip
       - name: Test native controls and adaptive layout
         run: python3 scripts/run_ios_sandbox.py --stage test
       - name: Preserve diagnostics and screenshots
         if: always()
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: native-ui-${{ matrix.artifact }}
           path: build/reports/

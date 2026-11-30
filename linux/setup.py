@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Create local configuration without modifying any existing recording."""
+import argparse
 import os
 import re
 import secrets
@@ -8,9 +9,12 @@ import sys
 from pathlib import Path
 
 base = Path(__file__).resolve().parent
-if len(sys.argv) != 2:
-    sys.exit("用法：python3 setup.py /你的2TB磁盘挂载点/lancam")
-storage = Path(sys.argv[1]).expanduser().resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("storage", help="Dedicated recording directory on your mounted disk")
+parser.add_argument("--show-token", action="store_true",
+                    help="Explicitly print the token, including when output is redirected")
+args = parser.parse_args()
+storage = Path(args.storage).expanduser().resolve()
 if not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(storage)):
     sys.exit("请使用只含英文字母、数字、下划线、横线的绝对路径，不要带空格")
 if storage == Path("/"):
@@ -31,6 +35,9 @@ with os.fdopen(fd, "w") as f:
 disk = shutil.disk_usage(storage)
 print(f"录像目录：{storage}\n所在文件系统总空间：{disk.total / 1e9:.1f} GB，可用：{disk.free / 1e9:.1f} GB")
 print("请核对以上容量，确认该路径位于你的录像硬盘。")
-print(f"手机连接令牌（请勿分享）：{token}")
+if sys.stdout.isatty() or args.show_token:
+    print(f"手机连接令牌（请勿分享）：{token}")
+else:
+    print("手机连接令牌已保存到本机 .env；重定向输出不显示令牌。请私下查看配置文件。")
 print("Docker 启动：docker compose up -d --build")
 print("不用 Docker：安装 ffmpeg 后，运行 python3 run.py")
