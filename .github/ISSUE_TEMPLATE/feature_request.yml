@@ -1,0 +1,18 @@
+name: Feature request / 功能建议
+description: Explain a use case and the behavior you need.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the user workflow and why the current behavior is insufficient.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior and alternatives
+      description: Include required iOS versions, server protocols and relevant limitations.
+    validations:
+      required: true

@@ -13,4 +13,4 @@ for line in config.read_text().splitlines():
         key, value = line.split("=", 1)
         env[key] = value
 os.execve(sys.executable, [sys.executable, str(base / "server.py"),
-                          "--storage", env["RECORDING_DIR"]], env)
+                          "--storage", env["RECORDING_DIR"]] + sys.argv[1:], env)

@@ -1,0 +1,45 @@
+name: Bug report / 问题反馈
+description: Report a reproducible problem using non-sensitive information.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先阅读 README 和对应上传指南。不要粘贴密码、令牌、设备 UDID、完整服务器地址、私人录像或未经脱敏的日志。
+        安全漏洞请按 SECURITY.md 私密报告。
+  - type: input
+    id: version
+    attributes:
+      label: App build or Git commit
+      description: Include the source commit if you built the app yourself.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device, iOS and build environment
+      placeholder: iPhone model, iOS version, Xcode version if self-built
+    validations:
+      required: true
+  - type: dropdown
+    id: destination
+    attributes:
+      label: Upload destination
+      options:
+        - Not related to upload
+        - WebDAV
+        - SMB
+        - SFTP
+        - Linux receiver
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected result and actual result
+      description: Use a test directory and synthetic data where possible. Include the error code and whether files remain queued.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics
+      description: Only attach the smallest relevant excerpt. Review it before submitting.
