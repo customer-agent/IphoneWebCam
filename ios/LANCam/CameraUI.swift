@@ -419,7 +419,11 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
             Section(title: "建议设置",
                     cells: [Self.cell([Self.label("旧款 iPhone 建议从 720p / 15 fps / 2 Mbps 开始，约 21.6 GB/天。当前只录视频，无音频。", style: .caption1),
                                       Self.label("WebDAV / SMB / SFTP 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
-                    footer: nil)
+                    footer: nil),
+            Section(title: "关于", cells: [
+                Self.cell([Self.button("隐私说明", id: "privacy-notice", target: self, action: #selector(showPrivacy))]),
+                Self.cell([Self.button("开源许可", id: "open-source-licenses", target: self, action: #selector(showLicenses))])
+            ], footer: nil)
         ]
         controls = [destinationButton, endpoint, token, username, password, domain, encryption, forgetHostButton, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
         render()
@@ -441,6 +445,20 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         field.delegate = self
         field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         field.addTarget(self, action: #selector(editFields), for: .editingChanged)
+    }
+
+    @objc private func showPrivacy() {
+        showDocument(title: "隐私说明", resource: "PrivacySummary")
+    }
+
+    @objc private func showLicenses() {
+        showDocument(title: "开源许可", resource: "ThirdPartyNotices")
+    }
+
+    private func showDocument(title: String, resource: String) {
+        view.endEditing(true)
+        let document = CameraDocumentViewController(title: title, resource: resource)
+        present(UINavigationController(rootViewController: document), animated: true)
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { textField.resignFirstResponder(); return true }
 
@@ -630,4 +648,51 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
             self.model.settings.fileMinutes = $0
         }
     }
+}
+
+
+@MainActor
+final class CameraDocumentViewController: UIViewController {
+    private let resource: String
+
+    init(title: String, resource: String) {
+        self.resource = resource
+        super.init(nibName: nil, bundle: nil)
+        self.title = title
+    }
+    required init?(coder: NSCoder) { fatalError("Use init(title:resource:)") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let text = UITextView()
+        text.translatesAutoresizingMaskIntoConstraints = false
+        text.isEditable = false
+        text.isSelectable = true
+        text.font = .preferredFont(forTextStyle: .body)
+        text.adjustsFontForContentSizeCategory = true
+        text.textColor = .label
+        text.backgroundColor = .systemBackground
+        text.dataDetectorTypes = [.link]
+        text.textContainerInset = UIEdgeInsets(top: 20, left: 16, bottom: 20, right: 16)
+        text.accessibilityIdentifier = "legal-content"
+        if let url = Bundle.main.url(forResource: resource, withExtension: "txt"),
+           let contents = try? String(contentsOf: url, encoding: .utf8) {
+            text.text = contents
+        } else {
+            text.text = "暂时无法读取文档，请重新打开 App。"
+        }
+        view.addSubview(text)
+        NSLayoutConstraint.activate([
+            text.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            text.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            text.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            text.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
+        ])
+        let done = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
+        done.accessibilityIdentifier = "legal-done"
+        navigationItem.rightBarButtonItem = done
+    }
+
+    @objc private func close() { dismiss(animated: true) }
 }

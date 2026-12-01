@@ -42,8 +42,7 @@ jobs:
         run: python3 scripts/run_ios_sandbox.py --stage build
       - name: Preserve matching project and native dependency sources
         run: |
-          git archive --format=zip --output=build/reports/LANCam-project-source.zip HEAD
-          tar -czf build/reports/LANCam-native-sources.tar.gz -C build dependencies
+          python3 scripts/package_release_sources.py
       - name: Package unsigned modern device app for local signing
         run: ditto -c -k --sequesterRsrc --keepParent build/device/Build/Products/Release-iphoneos/LANCam.app build/reports/LANCam-unsigned.zip
       - name: Test native controls and adaptive layout

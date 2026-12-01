@@ -25,7 +25,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check tracked files and documentation links
-        run: python3 scripts/check_repository.py
+        run: |
+          python3 scripts/check_repository.py
+          python3 scripts/check_privacy.py
       - name: Install checksum-verified Gitleaks
         env:
           GITLEAKS_VERSION: 8.30.1

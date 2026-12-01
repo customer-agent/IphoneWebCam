@@ -21,6 +21,7 @@ Python 3.10+，接收端测试还需要 FFmpeg 和 FFprobe：
 python3 -m unittest discover -s scripts -p 'test_*.py' -v
 python3 -m unittest discover -s linux -v
 python3 scripts/check_repository.py
+python3 scripts/check_privacy.py
 ~~~
 
 在 Mac 上执行 iOS 构建和测试：
@@ -53,6 +54,7 @@ CI 使用只读仓库权限，不使用 Apple 签名密钥、真实服务器凭�
 构建/模拟器报告保留 7 天，下载后可用 Xcode 打开 xcresult。
 未签名 App 不能直接安装；对应项目源码及固定原生依赖源码一并保存为构建产物。
 正式发行需要另外长期保留对应源代码，不能依赖会过期的 CI 附件。
+源码包由 `scripts/package_release_sources.py` 生成，包含对应提交和校验清单；构建后会自动检查 App 隐私清单及原生库 API 变化。
 
 ## 验证范围
 
