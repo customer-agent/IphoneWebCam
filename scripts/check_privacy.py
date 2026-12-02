@@ -14,7 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "NSPrivacyAccessedAPICategory"
 APP_REASONS = {PREFIX + "UserDefaults": ["CA92.1"], PREFIX + "DiskSpace": ["E174.1"]}
-NATIVE_FRAMEWORKS = {"SMB2Client.framework", "SSH2Client.framework"}
+FRAMEWORK_REASONS = {
+    "SMB2Client.framework": {},
+    "SSH2Client.framework": {},
+    "OpenSSL.framework": {PREFIX + "FileTimestamp": ["C617.1"]},
+}
 SYMBOL_CATEGORIES = {
     "FileTimestamp": {"stat", "fstat", "fstatat", "lstat", "getattrlist", "getattrlistbulk", "fgetattrlist", "getattrlistat"},
     "DiskSpace": {"statfs", "statvfs", "fstatfs", "fstatvfs", "getattrlist", "fgetattrlist", "getattrlistat"},
@@ -66,7 +70,7 @@ def verify_app(app):
         if not (app / name).is_file() or (app / name).stat().st_size < 100:
             raise ValueError("Missing bundled legal document: " + name)
     frameworks = list((app / "Frameworks").glob("*.framework"))
-    if {path.name for path in frameworks} != NATIVE_FRAMEWORKS:
+    if {path.name for path in frameworks} != set(FRAMEWORK_REASONS):
         raise ValueError("Embedded framework inventory changed; review its privacy behavior")
     unexpected = [p.name for p in (app / "Frameworks").glob("*.dylib") if not p.name.startswith("libswift")]
     if unexpected or (app / "PlugIns").exists():
@@ -85,10 +89,10 @@ def verify_app(app):
         missing = set(detected) - set(declared)
         if missing:
             raise ValueError(bundle.name + " needs its own reviewed privacy reasons: " + ", ".join(sorted(missing)))
-        if bundle != app and detected:
-            # A newly observed dependency use must not silently inherit an
-            # arbitrary app reason, even if a manifest appeared beside it.
-            raise ValueError(bundle.name + " native API inventory changed; review source use and update the audit")
+        if bundle != app:
+            expected = FRAMEWORK_REASONS[bundle.name]
+            if declared != expected or set(detected) != set(expected):
+                raise ValueError(bundle.name + " native API inventory changed; review source use and update the audit")
         report["binaries"].append({"bundle": bundle.name, "detected_native_categories": detected,
                                    "manifest_present": manifest.exists()})
     return report

@@ -24,11 +24,16 @@
 | App | `Models.swift` 的 `UserDefaults.standard`，只读写本 App 的 camera.settings | UserDefaults / CA92.1 |
 | App | `Models.swift` 和 `MovieAssembler.swift` 的 systemFreeSize；空间不足时停止录像或拒绝合成，保留待传文件 | DiskSpace / E174.1 |
 | SMB2Client | 固定 libsmb2 7.0.0 的实际编译文件；smb2_stat 等读取的是远端协议信息，不是本机 stat | 未发现需声明的本机 API |
-| SSH2Client | 固定 libssh2、LANCamSocket 和实际链接的 OpenSSL；计时使用 clock_gettime | 当前已核对的 Apple 清单不包含 clock_gettime；未发现其他需声明的本机 API |
+| SSH2Client | 固定 libssh2 与 LANCamSocket；计时使用 clock_gettime | 当前已核对的 Apple 清单不包含 clock_gettime；未发现其他需声明的本机 API |
+| OpenSSL.framework | 固定 3.6.5 二进制包含 stat/fstat/lstat；上游 Apple 清单对本机文件元数据声明 FileTimestamp | 使用同版本上游的 C617.1 声明，放在框架自身根目录 |
 
 App 的文件大小读取使用 fileSizeKey；当前没有直接读取 creationDateKey/contentModificationDateKey，也没有 stat/fstat 等本机 C 调用。不要因为存在“文件”功能就任意加入 FileTimestamp 理由。
 
-原生库审计同时检查准备后的源文件和实际 Release Mach-O。未使用 Required Reason API、跟踪或收集开发者数据的库，不需要凭空填写理由。如果后续库开始使用这些 API，清单须放在该可执行文件所属的 bundle；不能借用 App 的清单。
+原生库审计同时检查准备后的源文件和实际 Release Mach-O。包装版本 3.6.5000 的清单为空，因此构建末尾用 OpenSSL 3.6.5 自身的 os-dep/Apple/PrivacyInfo.xcprivacy 补齐嵌入框架的声明；不修改依赖缓存和加密实现。签名构建在修改元数据后重新签名并验证该框架。该适配及原始文件随项目源码提供。
+
+[上游清单](https://github.com/openssl/openssl/blob/openssl-3.6.5/os-dep/Apple/PrivacyInfo.xcprivacy) · [包装包问题记录](https://github.com/krzyzanowskim/OpenSSL/issues/256)。
+
+未使用 Required Reason API、跟踪或收集开发者数据的库，不需要凭空填写理由。如果后续库开始使用这些 API，清单须放在该可执行文件所属的 bundle；不能借用 App 的清单。
 
 App 清单位于 [PrivacyInfo.xcprivacy](../ios/LANCam/PrivacyInfo.xcprivacy)，已加入资源构建阶段。检查：
 

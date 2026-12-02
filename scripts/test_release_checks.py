@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_privacy import APP_REASONS, native_categories, read_manifest, verify_app
+from check_privacy import APP_REASONS, FRAMEWORK_REASONS, native_categories, read_manifest, verify_app
+from finalize_framework_privacy import install_manifest
 from package_release_sources import verified_archives
 
 
@@ -36,14 +37,29 @@ class ReleaseChecksTests(unittest.TestCase):
             (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Test"}))
             for name in ("ThirdPartyNotices.txt", "PrivacySummary.txt"):
                 (app / name).write_text("Synthetic bundled text. " * 10)
-            for name in ("SMB2Client", "SSH2Client"):
+            for name in ("SMB2Client", "SSH2Client", "OpenSSL"):
                 framework = app / "Frameworks" / (name + ".framework"); framework.mkdir(parents=True)
                 (framework / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": name}))
+                if name == "OpenSSL":
+                    (framework / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(FRAMEWORK_REASONS["OpenSSL.framework"])))
             def symbols(command, **_):
+                if command[-1].endswith("OpenSSL"):
+                    return "U _stat\n"
                 return "U _statfs\n" if command[-1].endswith("SSH2Client") else ""
             with patch("check_privacy.subprocess.check_output", side_effect=symbols):
                 with self.assertRaisesRegex(ValueError, "SSH2Client.framework needs its own"):
                     verify_app(app)
+
+    def test_restoring_the_manifest_keeps_unsigned_crypto_binary_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); framework = root / "OpenSSL.framework"; framework.mkdir()
+            binary = b"synthetic-Mach-O-content"
+            (framework / "OpenSSL").write_bytes(binary)
+            source = root / "PrivacyInfo.xcprivacy"
+            source.write_bytes(plistlib.dumps(manifest(FRAMEWORK_REASONS["OpenSSL.framework"])))
+            install_manifest(framework, source)
+            self.assertEqual((framework / "OpenSSL").read_bytes(), binary)
+            self.assertEqual(read_manifest(framework / source.name), FRAMEWORK_REASONS["OpenSSL.framework"])
 
     def test_modified_upstream_archive_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
