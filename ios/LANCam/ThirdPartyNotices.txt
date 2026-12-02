@@ -30,7 +30,7 @@ libsmb2 7.0.0 — Copyright Ronnie Sahlberg and contributors.
 Licensed under LGPL-2.1-or-later. Built as a separate dynamic framework.
 Upstream: https://github.com/sahlberg/libsmb2/tree/libsmb2-7.0.0
 Source archive: https://codeload.github.com/sahlberg/libsmb2/tar.gz/refs/tags/libsmb2-7.0.0
-Source, checksum, build and replacement instructions: scripts/prepare_native_dependencies.py and SMB.md in https://github.com/customer-agent/IphoneWebCam
+Source, checksum, build and replacement instructions: scripts/prepare_native_dependencies.py, docs/uploads/smb.md and docs/licensing.md in https://github.com/customer-agent/IphoneWebCam
 
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999
@@ -585,6 +585,8 @@ OpenSSL 3.6.5
 =============
 Source: https://github.com/openssl/openssl/tree/openssl-3.6.5
 Apple XCFramework packaging: https://github.com/krzyzanowskim/OpenSSL/releases/tag/3.6.5000
+Packaging adjustment: the embedded OpenSSL framework uses the canonical OpenSSL 3.6.5 privacy manifest from os-dep/Apple/PrivacyInfo.xcprivacy instead of the wrapper package's empty declaration. Its cryptographic implementation is unchanged. Source: https://github.com/openssl/openssl/tree/openssl-3.6.5
+
 
 
                                  Apache License

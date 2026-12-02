@@ -65,6 +65,8 @@ iOS 13.6 兼容构建与新版 SDK 构建使用不同最低系统版本，不能
 
 ## 开发、测试与文档
 
+想参与开发，请先阅读 [贡献指南](CONTRIBUTING.md)：小修复可直接提交 PR，新功能先用 Issue 讨论；按修改范围执行检查并说明验证结果。
+
 - [文档目录](docs/README.md)
 - [开发与测试](docs/development.md)
 - [架构与数据安全](docs/architecture.md)

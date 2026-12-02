@@ -4,6 +4,27 @@ final class LANCamUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    func testBundledPrivacyAndLicensesCanBeReadWithoutNetwork() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        for (buttonID, expectedText) in [("privacy-notice", "LANCam 隐私说明"),
+                                          ("open-source-licenses", "MIT License")] {
+            let button = app.buttons[buttonID].firstMatch
+            for _ in 0..<20 {
+                if button.exists && button.isHittable { break }
+                scrollForward(app)
+            }
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            let content = app.textViews["legal-content"].firstMatch
+            XCTAssertTrue(content.waitForExistence(timeout: 5))
+            XCTAssertTrue((content.value as? String ?? "").contains(expectedText))
+            app.buttons["legal-done"].firstMatch.tap()
+        }
+    }
+
+    @MainActor
     func testSFTPSelectionShowsPasswordAndHostTrustControls() throws {
         let app = XCUIApplication()
         app.launch()

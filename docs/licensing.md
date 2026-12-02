@@ -40,6 +40,37 @@ Apple 支持自定义 EULA；默认 EULA 也包含对开源组件许可的例外
 若选定的发行方式不能满足条件，应选择明确覆盖该用途的替代依赖或取得必要授权；不能自行把 libsmb2 改标 MIT。
 具体发行方案建议由熟悉开源许可与 App Store 的专业人员复核。
 
+## LGPL 复核材料与执行方式
+
+本项目准备按 LGPL 2.1 第 6(a) 节提供完整的对应源码和重建材料：App 自有源码为 MIT，libsmb2 源码及许可证保留原许可。不能仅以“用了动态库”替代这一步。
+
+| 事项 | 工程材料 | 发行前确认 |
+|---|---|---|
+| 版本和链接方式 | 固定源码校验值、Package.swift、Release 中独立 SMB2Client.framework | 用实际 Archive 的 otool 输出核实；不能拿模拟器产物代替 |
+| 许可可访问 | App 内“开源许可”，包含完整 LGPL 和第三方说明 | 无网络时也能打开并完整阅读 |
+| 完整对应源码 | 项目 Git 归档、原始 libsmb2/libssh2 源码包、桥接/适配代码、构建脚本和校验清单 | 与分发二进制一一对应，在正式 Release 长期提供；不能只用 7 天 CI 附件 |
+| 修改与重建 | 下述源码包重建步骤，使用自己的签名身份 | 实际验证修改后的兼容库能重新构建及签名；不公开官方私钥 |
+| 用户协议和商店限制 | LGPL 第 6 节、Apple 分发协议及最终 EULA | 发行负责人/开源法务确认个人修改、调试修改所需的反向工程及签名限制；保留复核结论 |
+
+生成对应源码包（工作区受 Git 管理的文件必须干净，先准备固定依赖）：
+
+~~~bash
+python3 scripts/prepare_native_dependencies.py
+python3 scripts/package_release_sources.py --output build/release-sources
+~~~
+
+输出 `LANCam-project-source.zip`、`LANCam-native-sources.tar.gz`、`release-sources.json`。后者记录提交、文件树、上游来源及 SHA-256。打包仅包含明确列出的源码归档，不收集 build 目录里的日志、证书或录像。OpenSSL 固定二进制的来源、校验值和上游源码入口也会记录。
+
+从源码包重建：
+
+1. 解压项目 ZIP，在项目根目录创建 build/dependencies，将原生源码包中的两个 tar.gz 放入该目录。
+2. 安装文档要求的 Xcode，运行 `python3 scripts/prepare_native_dependencies.py`。脚本校验归档，提取源文件并应用仓库中可见的适配。
+3. 如需修改 SMB 库，在准备完成后编辑 ios/NativeTransfer/Vendor/libsmb2 中的源代码；保留该库许可证，并随衍生发行提供修改。
+4. 用 Xcode 打开工程，选择自己的 Bundle ID 和 Team，重新构建 App。Swift Package 会重新编译并链接独立动态库；不要只替换已签名 App 中的一个文件而沿用失效的原签名。
+5. 在自己有权运行的设备上安装和验证。Apple SDK、工具链及签名资格由使用者自行取得；官方开发者私钥不属于应提供的源码材料。
+
+源码构建可行性与 App Store 条款相容性是两项验收。若最终发行安排无法满足 LGPL，不应直接发布该组合；再由维护者决定取得适当授权、替换实现或调整商店版功能。当前没有移除 SMB，也没有把第三方库改为 MIT。
+
 ## 参考原文
 
 - [MIT](https://choosealicense.com/licenses/mit/)

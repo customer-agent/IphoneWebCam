@@ -10,6 +10,7 @@ import time
 import uuid
 from pathlib import Path
 from verify_native_runtime import verify_native_runtime
+from check_privacy import verify_app
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "build" / "reports"
@@ -86,7 +87,9 @@ def build():
          "-sdk", "iphoneos", "-destination", "generic/platform=iOS",
          "-derivedDataPath", str(ROOT / "build" / "device"),
          "CODE_SIGNING_ALLOWED=NO"] + deployment_settings() + ["build"], "device-build.log")
-    verify_native_runtime(ROOT / "build/device/Build/Products/Release-iphoneos/LANCam.app")
+    app = ROOT / "build/device/Build/Products/Release-iphoneos/LANCam.app"
+    verify_native_runtime(app)
+    (REPORTS / "privacy-audit.json").write_text(json.dumps(verify_app(app), indent=2) + "\n")
 
 
 def test(status):

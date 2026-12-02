@@ -15,6 +15,10 @@ Changes below describe the source tree. They are not an App Store release announ
 
 ### Maintenance
 
+- Removed obsolete documentation redirect files; contribution and release instructions have single canonical locations.
+- Bundled privacy declaration and offline privacy/license readers in Settings.
+- Added native privacy regression checks, verified source packaging and a local Release archive command.
+
 - MIT licensing for project-owned code, with separate third-party notices.
 - User/developer documentation, contribution guidance and security reporting instructions.
 - Privacy-preserving receiver diagnostics and protected setup-token output.
