@@ -221,7 +221,8 @@ final class CameraEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSa
                                            width: width, height: height, fps: settings.fps,
                                            webDAV: settings.usesWebDAV ? settings.webDAV : nil,
                                            smb: settings.usesSMB ? settings.smb : nil,
-                                           sftp: settings.usesSFTP ? settings.sftp : nil)
+                                           sftp: settings.usesSFTP ? settings.sftp : nil,
+                                           alipan: settings.usesAlipan ? settings.alipan : nil)
                     try Spool.shared.create(info)
                     group = RecordingGroup(info, start: timestamp)
                 }

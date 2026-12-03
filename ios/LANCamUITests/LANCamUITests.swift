@@ -25,6 +25,21 @@ final class LANCamUITests: XCTestCase {
     }
 
     @MainActor
+    func testAlipanSelectionUsesLoginAndFolderControlsWithoutPasswordEntry() throws {
+        let app = XCUIApplication()
+        app.launch()
+        openPage("设置", id: "settings-page", in: app)
+        app.buttons["upload-destination"].firstMatch.tap()
+        app.buttons["阿里云盘"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["alipan-login"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["alipan-folder"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["alipan-folder"].firstMatch.isEnabled)
+        XCTAssertFalse(app.textFields["server-url"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["receiver-token"].firstMatch.exists)
+        XCTAssertFalse(app.secureTextFields["webdav-password"].firstMatch.exists)
+    }
+
+    @MainActor
     func testSFTPSelectionShowsPasswordAndHostTrustControls() throws {
         let app = XCUIApplication()
         app.launch()

@@ -77,7 +77,7 @@ Debug 构建包含一次性导入 LANCamTestConnection.json 的路径，Release 
 文件放在本机忽略的 .private/ 或 build/ 下，不要提交或粘贴到 Issue。
 
 deploy_ios_device.py 的 --receiver-config 接受 Linux 接收端的 server_url 和 token；它不是通用的 NAS 配置工具。
-WebDAV / SMB / SFTP 优先使用 App 设置页。切换目的地前须清空队列。
+WebDAV / SMB / SFTP 优先使用 App 设置页。阿里云盘使用 [官方授权及目录选择](uploads/cloud-drives.md)，不通过 USB 导入云盘令牌。切换目的地前须清空队列。
 
 ## 版本与贡献
 

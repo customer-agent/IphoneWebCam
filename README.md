@@ -22,13 +22,14 @@ Native Swift/UIKit; WebDAV, SMB, SFTP, and an optional Linux receiver.
 
 | 方式 | 适合谁 | 需要准备 | 指南 |
 |---|---|---|---|
+| 阿里云盘（待联调） | 希望登录后自动上传 | 开发者先配置自有开放平台应用，用户再登录授权 | [云盘接入](docs/uploads/cloud-drives.md) |
 | WebDAV | 已有 NAS / WebDAV 服务 | 目录、账号和密码；优先 HTTPS | [WebDAV](docs/uploads/webdav.md) |
 | SMB 2/3 | Windows、Samba 或 NAS 共享 | 共享目录、账号；支持签名，可选加密 | [SMB](docs/uploads/smb.md) |
 | SFTP | 已有 SSH / SFTP 服务器 | 目录、账号密码、可信主机指纹 | [SFTP](docs/uploads/sftp.md) |
 | Linux 接收端 | 希望按短片段接收并在服务端合并 | Python + FFmpeg，或 Docker | [Linux 接收端](docs/receiver.md) |
 
 WebDAV、SMB、SFTP 无需部署本项目的 Linux 服务，约每分钟上传一个完整 MP4。
-Linux 模式约每两秒上传一个片段，再由接收端合并。它们都不是 RTSP/WebRTC 实时直播。
+Linux 模式约每两秒上传一个片段，再由接收端合并。它们都不是 RTSP/WebRTC 实时直播。阿里云盘采用完整 MP4 分片续传，当前接入条件与未验收范围见 [云盘指南](docs/uploads/cloud-drives.md)。
 
 ## 快速开始
 
@@ -58,7 +59,7 @@ iOS 13.6 兼容构建与新版 SDK 构建使用不同最低系统版本，不能
 | 缓存保护 | 待传片段约 250 MiB 或可用空间不足 256 MiB 时停录；合成还需要额外成片空间 |
 | 删除策略 | 默认保留旧录像；只有 Linux 接收端显式启用循环覆盖后才会删除最旧完成文件 |
 | 异常退出 | 已完成片段可恢复；最后尚未封装的小片段可能丢失 |
-| 云盘 / FTP | 未实现 FTP、FTPS 或百度/夸克/阿里/移动云盘官方直连 |
+| 云盘 / FTP | 阿里云盘客户端已实现，待自有应用授权和真机联调；百度/夸克/移动云盘及 FTP/FTPS 未实现 |
 | 长期运行 | 发热、断网、磁盘容量和签名续期需要在实际环境验证；不承诺全天候无丢帧 |
 
 建议先使用 720p、15 fps、2 Mbps 和自动对焦，确认上传后再调整。请在合法授权的场所使用摄像头。

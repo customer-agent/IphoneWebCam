@@ -50,7 +50,10 @@ final class CameraUIModel: ObservableObject {
         defer { checking = false }
         do {
             try settings.validateDestination(pending: Spool.shared.sessions())
-            if settings.usesSFTP, let target = settings.sftp {
+            if settings.usesAlipan, let target = settings.alipan {
+                settings.save()
+                try await uploader.checkAlipan(target)
+            } else if settings.usesSFTP, let target = settings.sftp {
                 guard !sftpPassword.isEmpty else { throw CameraFailure.message("请填写 SFTP 密码") }
                 try Credential.save(sftpPassword, account: target.credentialAccount)
                 settings.save()
@@ -340,6 +343,11 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     private var webDAVCells: [UITableViewCell] = []
     private var smbCells: [UITableViewCell] = []
     private var sftpCells: [UITableViewCell] = []
+    private var alipanCells: [UITableViewCell] = []
+    private let alipanAccount = CameraFormController.label(style: .caption1)
+    private var alipanLoginButton: UIButton!
+    private var alipanFolderButton: UIButton!
+    private var alipanLogoutButton: UIButton!
     private let fingerprint = CameraFormController.label(style: .caption1)
     private var forgetHostButton: UIButton!
     private var lastDestination: UploadDestination?
@@ -381,6 +389,10 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         destinationButton = Self.button("", id: "upload-destination", target: self, action: #selector(chooseDestination))
         checkButton = Self.button("保存设置并测试连接", id: "test-connection", target: self, action: #selector(checkConnection))
         forgetHostButton = Self.button("重新核对服务器指纹", id: "sftp-forget-host", target: self, action: #selector(forgetHost))
+        alipanAccount.accessibilityIdentifier = "alipan-account"
+        alipanLoginButton = Self.button("登录阿里云盘", id: "alipan-login", target: self, action: #selector(loginAlipan))
+        alipanFolderButton = Self.button("选择上传目录", id: "alipan-folder", target: self, action: #selector(chooseAlipanFolder))
+        alipanLogoutButton = Self.button("退出阿里云盘", id: "alipan-logout", target: self, action: #selector(logoutAlipan))
         fingerprint.accessibilityIdentifier = "sftp-host-fingerprint"
         resolutionButton = Self.button("", id: "resolution", target: self, action: #selector(chooseResolution))
         fpsButton = Self.button("", id: "frame-rate", target: self, action: #selector(chooseFPS))
@@ -402,6 +414,8 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         let destinationCell = Self.cell([destinationButton])
         let endpointCell = Self.cell([Self.label("服务器／目录地址", style: .caption1), endpoint])
         let checkCell = Self.cell([checkButton])
+        alipanCells = [destinationCell, Self.cell([alipanAccount, alipanLoginButton]),
+                       Self.cell([alipanFolderButton, alipanLogoutButton]), checkCell]
         connectionCells = [destinationCell, endpointCell, Self.cell([Self.label("连接令牌", style: .caption1), token]), checkCell]
         let credentials = [Self.cell([Self.label("用户名", style: .caption1), username]),
                            Self.cell([Self.label("密码", style: .caption1), password])]
@@ -418,14 +432,14 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
                     footer: "休息设为 0 即持续录像。休息时摄像头关闭、上传继续。停录时保留不足指定时长的最后一段。参数在下一次开始时生效。"),
             Section(title: "建议设置",
                     cells: [Self.cell([Self.label("旧款 iPhone 建议从 720p / 15 fps / 2 Mbps 开始，约 21.6 GB/天。当前只录视频，无音频。", style: .caption1),
-                                      Self.label("WebDAV / SMB / SFTP 约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
+                                      Self.label("WebDAV / SMB / SFTP / 阿里云盘约 1 分钟保存一个 MP4；不会自动删除 NAS 上的旧录像。手机合成期间需要额外空间，请保持 App 在前台等待上传。Linux 的空间上限以接收端配置为准。", style: .caption1)])],
                     footer: nil),
             Section(title: "关于", cells: [
                 Self.cell([Self.button("隐私说明", id: "privacy-notice", target: self, action: #selector(showPrivacy))]),
                 Self.cell([Self.button("开源许可", id: "open-source-licenses", target: self, action: #selector(showLicenses))])
             ], footer: nil)
         ]
-        controls = [destinationButton, endpoint, token, username, password, domain, encryption, forgetHostButton, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
+        controls = [alipanLoginButton, alipanFolderButton, alipanLogoutButton, destinationButton, endpoint, token, username, password, domain, encryption, forgetHostButton, checkButton, resolutionButton, fpsButton, fileButton, focus, exposure, lens, bitrate, record, rest]
         render()
     }
 
@@ -511,12 +525,25 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         domain.isEnabled = endpoint.isEnabled
         encryption.isEnabled = endpoint.isEnabled
         forgetHostButton.isEnabled = endpoint.isEnabled && settings.sftp?.hostKeySHA256 != nil
+        let alipanReady = AlipanConfiguration.bundled.isConfigured
+        let cloudToken = model.settings.alipan.flatMap { try? AlipanToken.load(account: $0.credentialAccount) }
+        let authorized = (try? cloudToken?.validAccessToken()) != nil
+        alipanAccount.text = !alipanReady ? "此版本暂未开放阿里云盘登录" : model.settings.alipan.map {
+            $0.accountName + (authorized ? " · 已登录" : " · 请重新登录")
+        } ?? "登录后，录像将自动上传到你选择的目录"
+        alipanLoginButton.setTitle(model.settings.alipan == nil ? "登录阿里云盘" : "重新登录阿里云盘", for: .normal)
+        alipanLoginButton.isEnabled = !model.locked && alipanReady
+        alipanFolderButton.setTitle("上传目录：" + (model.settings.alipan?.folderName ?? "请先登录"), for: .normal)
+        alipanFolderButton.isEnabled = endpoint.isEnabled && authorized
+        alipanLogoutButton.isEnabled = endpoint.isEnabled && model.settings.alipan != nil
         fileButton.isEnabled = !model.locked && !settings.usesCompleteFiles
         checkButton.setTitle(model.checking ? "正在连接…" : "保存设置并测试连接", for: .normal)
         if lastDestination != (settings.uploadDestination ?? .receiver) {
             lastDestination = settings.uploadDestination ?? .receiver
-            sections[0] = Section(title: "上传位置", cells: settings.usesSFTP ? sftpCells : (settings.usesSMB ? smbCells : (settings.usesWebDAV ? webDAVCells : connectionCells)),
-                footer: settings.usesSFTP
+            sections[0] = Section(title: "上传位置", cells: settings.usesAlipan ? alipanCells : settings.usesSFTP ? sftpCells : (settings.usesSMB ? smbCells : (settings.usesWebDAV ? webDAVCells : connectionCells)),
+                footer: settings.usesAlipan
+                    ? "在官方页面登录并授权；录像完成后自动上传。请保持 App 在前台。授权约 30 天有效，到期需重新登录；待传录像会保留。切换目录或账号前请等待队列清空。"
+                    : settings.usesSFTP
                     ? "填写 SFTP 登录后可见的绝对目录路径，目录需要预先创建。支持密码登录，首次连接需与服务器管理员核对主机指纹；指纹改变时会停止连接。密码保存在本机钥匙串。"
                     : settings.usesSMB
                     ? "填写共享名称和已创建的目录，例如 smb://192.168.1.10/video/录像/。支持 SMB 2/3，要求服务器支持签名。不启用加密时仅限局域网 IP 或 .local 地址；开启加密需要 SMB 3。密码保存在本机钥匙串。"
@@ -557,7 +584,7 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
     @objc private func chooseDestination(_ sender: UIButton) {
         view.endEditing(true)
         let alert = UIAlertController(title: "上传位置", message: nil, preferredStyle: .actionSheet)
-        for (title, kind) in [("WebDAV / NAS", UploadDestination.webDAV), ("SMB / 电脑共享", .smb), ("SFTP / SSH", .sftp), ("Linux 接收端", .receiver)] {
+        for (title, kind) in [("阿里云盘", UploadDestination.alipan), ("WebDAV / NAS", .webDAV), ("SMB / 电脑共享", .smb), ("SFTP / SSH", .sftp), ("Linux 接收端", .receiver)] {
             alert.addAction(UIAlertAction(title: title, style: .default) { _ in
                 guard !self.model.locked, self.model.uploader.pendingSessions == 0 else { return }
                 self.model.settings.uploadDestination = kind
@@ -568,6 +595,51 @@ final class CameraSettingsViewController: CameraFormController, UITextFieldDeleg
         alert.popoverPresentationController?.sourceRect = sender.bounds
         present(alert, animated: true)
     }
+    @objc private func loginAlipan() {
+        guard let window = view.window else { return }
+        Task {
+            let ok = await model.loginAlipan(anchor: window)
+            render()
+            if !ok && !model.error.isEmpty { showConnectionResult(false) }
+        }
+    }
+
+    @objc private func chooseAlipanFolder() {
+        guard !model.locked, Spool.shared.sessions().isEmpty, let current = model.settings.alipan else { return }
+        Task {
+            model.checking = true
+            defer { model.checking = false }
+            do {
+                let token = try AlipanToken.load(account: current.credentialAccount)
+                let drive = try await AlipanClient().drive(token: token)
+                guard drive.accountID == current.accountID else { throw AlipanFailure.account }
+                let root = AlipanDestination(accountID: drive.accountID, accountName: drive.accountName,
+                    driveID: drive.driveID, folderID: drive.rootID, folderName: "授权目录")
+                let picker = AlipanFolderViewController(target: root, token: token) { [weak self] selected in
+                    guard let self = self, !self.model.locked, Spool.shared.sessions().isEmpty,
+                          self.model.settings.alipan?.accountID == selected.accountID else { return }
+                    self.model.settings.alipan = selected
+                    self.model.settings.save()
+                    self.render()
+                }
+                present(UINavigationController(rootViewController: picker), animated: true)
+            } catch {
+                model.error = error.localizedDescription
+                showConnectionResult(false)
+            }
+        }
+    }
+
+    @objc private func logoutAlipan() {
+        guard !model.locked, Spool.shared.sessions().isEmpty, let target = model.settings.alipan else { return }
+        do {
+            try Credential.save("", account: target.credentialAccount)
+            model.settings.alipan = nil
+            model.settings.save()
+            render()
+        } catch { model.error = error.localizedDescription; showConnectionResult(false) }
+    }
+
     @objc private func changeEncryption() { model.settings.smb?.encrypted = encryption.isOn }
     @objc private func changeFocus() { model.settings.automaticFocus = focus.isOn }
     @objc private func changeExposure() { model.settings.exposure = (exposure.value * 4).rounded() / 4 }
