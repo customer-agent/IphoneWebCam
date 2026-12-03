@@ -4,6 +4,7 @@
 |---|---|
 | 安装手机 App | [安装指南](installation.md) |
 | 连接 NAS 或服务器 | [WebDAV](uploads/webdav.md)、[SMB](uploads/smb.md)、[SFTP](uploads/sftp.md) |
+| 登录云盘后自动上传 | [云盘接入与开发者配置](uploads/cloud-drives.md) |
 | 部署可选接收服务 | [Linux 接收端](receiver.md) |
 | 编译、测试和调试 | [开发与测试](development.md)、[日志规则](logging.md) |
 | 理解实现 | [架构与数据安全](architecture.md)、[系统兼容性](compatibility.md) |

@@ -20,6 +20,15 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LANCamAlipanClientID</key>
+	<string>$(LANCAM_ALIPAN_CLIENT_ID)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>Alipan OAuth callback</string>
+			<key>CFBundleURLSchemes</key><array><string>lancam-alipan</string></array>
+		</dict>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -28,7 +37,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>录制后置摄像头画面，并将录像发送到你指定的接收端或 WebDAV、SMB 存储。</string>
+	<string>录制后置摄像头画面，并将录像发送到你指定的接收端或 WebDAV、SMB、SFTP 存储或你授权的阿里云盘。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接你指定的局域网接收端或 NAS，发送录像并测试连接。</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

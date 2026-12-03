@@ -6,6 +6,8 @@ Changes below describe the source tree. They are not an App Store release announ
 
 ### Features
 
+- Alipan public-client OAuth/PKCE, native folder selection, multipart retry and verified remote acknowledgements; requires a project-owned App ID and live acceptance before release.
+
 - Native UIKit recording/settings interface with system appearance and adaptive layouts.
 - iOS 13.6 compatibility path, separately from the modern SDK build.
 - Foreground H.264 recording with exposure, focus, frame rate and recording/rest controls.

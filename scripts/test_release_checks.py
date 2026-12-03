@@ -5,13 +5,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_privacy import APP_REASONS, FRAMEWORK_REASONS, native_categories, read_manifest, verify_app
+from check_privacy import APP_DATA, APP_REASONS, FRAMEWORK_REASONS, native_categories, read_manifest, verify_app
 from finalize_framework_privacy import install_manifest
 from package_release_sources import verified_archives
 
 
-def manifest(reasons=APP_REASONS):
-    return {"NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [], "NSPrivacyCollectedDataTypes": [],
+def manifest(reasons=APP_REASONS, data=None):
+    return {"NSPrivacyTracking": False, "NSPrivacyTrackingDomains": [], "NSPrivacyCollectedDataTypes": data or [],
             "NSPrivacyAccessedAPITypes": [{"NSPrivacyAccessedAPIType": category, "NSPrivacyAccessedAPITypeReasons": codes}
                                            for category, codes in reasons.items()]}
 
@@ -30,10 +30,19 @@ class ReleaseChecksTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Tracking differs"):
                 read_manifest(path)
 
+    def test_cloud_data_declaration_cannot_silently_disappear(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "PrivacyInfo.xcprivacy"
+            path.write_bytes(plistlib.dumps(manifest()))
+            with self.assertRaisesRegex(ValueError, "NSPrivacyCollectedDataTypes differs"):
+                read_manifest(path, APP_DATA)
+            path.write_bytes(plistlib.dumps(manifest(data=APP_DATA)))
+            self.assertEqual(read_manifest(path, APP_DATA), APP_REASONS)
+
     def test_native_library_cannot_borrow_the_app_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             app = Path(directory) / "Test.app"; app.mkdir()
-            (app / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest()))
+            (app / "PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(manifest(data=APP_DATA)))
             (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Test"}))
             for name in ("ThirdPartyNotices.txt", "PrivacySummary.txt"):
                 (app / name).write_text("Synthetic bundled text. " * 10)

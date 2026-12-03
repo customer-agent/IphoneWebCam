@@ -14,6 +14,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "NSPrivacyAccessedAPICategory"
 APP_REASONS = {PREFIX + "UserDefaults": ["CA92.1"], PREFIX + "DiskSpace": ["E174.1"]}
+# User-authorized cloud uploads store video linked to the user's provider account.
+# No analytics/tracking. Native transfer libraries still collect no data themselves.
+APP_DATA = [{"NSPrivacyCollectedDataType": "NSPrivacyCollectedDataType" + kind,
+             "NSPrivacyCollectedDataTypeLinked": True, "NSPrivacyCollectedDataTypeTracking": False,
+             "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]}
+            for kind in ("PhotosorVideos", "UserID")]
 FRAMEWORK_REASONS = {
     "SMB2Client.framework": {},
     "SSH2Client.framework": {},
@@ -27,16 +33,17 @@ SYMBOL_CATEGORIES = {
 }
 
 
-def read_manifest(path):
+def read_manifest(path, collected_data=None):
     with Path(path).open("rb") as stream:
         value = plistlib.load(stream)
     if not isinstance(value, dict):
         raise ValueError("Privacy manifest must be a dictionary")
     if value.get("NSPrivacyTracking") is not False:
         raise ValueError("Tracking differs from the reviewed no-tracking policy")
-    for key in ("NSPrivacyTrackingDomains", "NSPrivacyCollectedDataTypes"):
-        if value.get(key) != []:
-            raise ValueError(key + " differs from the reviewed data flow")
+    if value.get("NSPrivacyTrackingDomains") != []:
+        raise ValueError("NSPrivacyTrackingDomains differs from the reviewed data flow")
+    if value.get("NSPrivacyCollectedDataTypes") != (collected_data or []):
+        raise ValueError("NSPrivacyCollectedDataTypes differs from the reviewed data flow")
     reasons = {}
     for item in value.get("NSPrivacyAccessedAPITypes", []):
         category = item["NSPrivacyAccessedAPIType"]
@@ -64,7 +71,7 @@ def native_categories(output):
 
 def verify_app(app):
     app = Path(app)
-    if read_manifest(app / "PrivacyInfo.xcprivacy") != APP_REASONS:
+    if read_manifest(app / "PrivacyInfo.xcprivacy", APP_DATA) != APP_REASONS:
         raise ValueError("App required reasons differ from reviewed call sites")
     for name in ("PrivacySummary.txt", "ThirdPartyNotices.txt"):
         if not (app / name).is_file() or (app / name).stat().st_size < 100:
@@ -76,7 +83,7 @@ def verify_app(app):
     if unexpected or (app / "PlugIns").exists():
         raise ValueError("Additional executable bundles require a privacy review")
     bundles = [app] + frameworks
-    report = {"policy": "user-configured destinations; no developer collection or tracking",
+    report = {"policy": "user-configured storage including authorized cloud video/account data; no tracking",
               "scope": "reviewed source call sites plus native undefined-symbol regression check",
               "binaries": []}
     for bundle in bundles:
@@ -85,7 +92,7 @@ def verify_app(app):
         output = subprocess.check_output(["nm", "-u", str(binary)], text=True, stderr=subprocess.PIPE)
         detected = native_categories(output)
         manifest = bundle / "PrivacyInfo.xcprivacy"
-        declared = read_manifest(manifest) if manifest.exists() else {}
+        declared = read_manifest(manifest, APP_DATA if bundle == app else None) if manifest.exists() else {}
         missing = set(detected) - set(declared)
         if missing:
             raise ValueError(bundle.name + " needs its own reviewed privacy reasons: " + ", ".join(sorted(missing)))
@@ -103,7 +110,7 @@ def main():
     parser.add_argument("--app", type=Path, help="Inspect a built .app on macOS")
     parser.add_argument("--report", type=Path, help="Write local JSON evidence")
     args = parser.parse_args()
-    if read_manifest(ROOT / "ios/LANCam/PrivacyInfo.xcprivacy") != APP_REASONS:
+    if read_manifest(ROOT / "ios/LANCam/PrivacyInfo.xcprivacy", APP_DATA) != APP_REASONS:
         raise ValueError("Source privacy declaration differs from reviewed behavior")
     report = verify_app(args.app) if args.app else {"source_manifest": "verified"}
     if args.report:

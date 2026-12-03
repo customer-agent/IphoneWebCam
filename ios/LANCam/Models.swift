@@ -17,6 +17,7 @@ struct CameraSettings: Codable {
     var webDAV: WebDAVDestination?
     var smb: SMBDestination?
     var sftp: SFTPDestination?
+    var alipan: AlipanDestination?
 
     var destinationName: String {
         switch uploadDestination ?? .receiver {
@@ -24,26 +25,34 @@ struct CameraSettings: Codable {
         case .webDAV: return "WebDAV / NAS"
         case .smb: return "SMB / 电脑共享"
         case .sftp: return "SFTP / SSH"
+        case .alipan: return "阿里云盘"
         }
     }
     var usesWebDAV: Bool { uploadDestination == .webDAV }
     var usesSMB: Bool { uploadDestination == .smb }
     var usesSFTP: Bool { uploadDestination == .sftp }
-    var usesCompleteFiles: Bool { usesWebDAV || usesSMB || usesSFTP }
+    var usesAlipan: Bool { uploadDestination == .alipan }
+    var usesCompleteFiles: Bool { usesWebDAV || usesSMB || usesSFTP || usesAlipan }
     var effectiveFileMinutes: Int { usesCompleteFiles ? 1 : fileMinutes }
-    var destinationURL: String { usesSFTP ? (sftp?.url ?? "") : usesSMB ? (smb?.url ?? "") : (usesWebDAV ? (webDAV?.url ?? "") : serverURL) }
+    var destinationURL: String { usesAlipan ? "https://openapi.alipan.com" : usesSFTP ? (sftp?.url ?? "") : usesSMB ? (smb?.url ?? "") : (usesWebDAV ? (webDAV?.url ?? "") : serverURL) }
 
     func validateDestination(pending: [SessionInfo]) throws {
-        if usesSFTP {
+        if usesAlipan {
+            guard let target = alipan else { throw CameraFailure.message("请登录阿里云盘并选择上传目录") }
+            try target.validate()
+            guard pending.allSatisfy({ $0.alipan?.sameLocation(as: target) == true && $0.sftp == nil && $0.smb == nil && $0.webDAV == nil }) else {
+                throw AlipanFailure.account
+            }
+        } else if usesSFTP {
             guard let target = sftp else { throw CameraFailure.message("请填写 SFTP 设置") }
             try target.validate()
-            guard pending.allSatisfy({ $0.sftp == target && $0.smb == nil && $0.webDAV == nil }) else {
+            guard pending.allSatisfy({ $0.alipan == nil && $0.sftp == target && $0.smb == nil && $0.webDAV == nil }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置、账号或服务器指纹")
             }
         } else if usesSMB {
             guard let target = smb else { throw CameraFailure.message("请填写 SMB 设置") }
             try target.validate()
-            guard pending.allSatisfy({ $0.smb == target && $0.webDAV == nil && $0.sftp == nil }) else {
+            guard pending.allSatisfy({ $0.alipan == nil && $0.smb == target && $0.webDAV == nil && $0.sftp == nil }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         } else if usesWebDAV {
@@ -53,12 +62,12 @@ struct CameraSettings: Codable {
                   target.username.rangeOfCharacter(from: .newlines) == nil else {
                 throw CameraFailure.message("请输入 WebDAV 用户名，不能包含冒号或换行")
             }
-            guard pending.allSatisfy({ $0.webDAV == target && $0.smb == nil && $0.sftp == nil }) else {
+            guard pending.allSatisfy({ $0.alipan == nil && $0.webDAV == target && $0.smb == nil && $0.sftp == nil }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         } else {
             _ = try receiverURL(serverURL)
-            guard pending.allSatisfy({ $0.webDAV == nil && $0.smb == nil && $0.sftp == nil && $0.endpoint == serverURL }) else {
+            guard pending.allSatisfy({ $0.alipan == nil && $0.webDAV == nil && $0.smb == nil && $0.sftp == nil && $0.endpoint == serverURL }) else {
                 throw CameraFailure.message("请等待待传队列清空后再切换上传位置或账号")
             }
         }
@@ -164,6 +173,7 @@ struct SessionInfo: Codable {
     var webDAV: WebDAVDestination? = nil
     var smb: SMBDestination? = nil
     var sftp: SFTPDestination? = nil
+    var alipan: AlipanDestination? = nil
 
     var payload: [String: Any] {
         ["width": width, "height": height, "fps": fps,
